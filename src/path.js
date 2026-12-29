@@ -1,8 +1,8 @@
 // Finding the way round furniture and through doors, one tile at a time.
-import { blocked, edgeBetween, key, onLot, FACING } from './world.js';
+import { blocked, edgeAt, edgeBetween, key, FACING } from './world.js';
 
 export function canStep(s, x, y, dx, dy) {
-  const e = s.edges[edgeBetween(x, y, dx, dy)];
+  const e = edgeAt(s, edgeBetween(x, y, dx, dy));
   return !blocked(s, x + dx, y + dy) && (!e || e === 'door');
 }
 
@@ -24,8 +24,8 @@ export function findPath(s, [x, y], goals) {
 export function besides(s, tiles, turn = null) {
   const front = [], rest = [];
   for (const [x, y] of tiles) FACING.forEach(([dx, dy], f) => {
-    const e = s.edges[edgeBetween(x, y, dx, dy)];
-    if (onLot(x + dx, y + dy) && !blocked(s, x + dx, y + dy) && !e) (f === turn ? front : rest).push([x + dx, y + dy]);
+    const e = edgeAt(s, edgeBetween(x, y, dx, dy));
+    if (!blocked(s, x + dx, y + dy) && !e) (f === turn ? front : rest).push([x + dx, y + dy]);
   });
   return [front, rest];
 }

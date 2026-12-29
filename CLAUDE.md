@@ -1,16 +1,17 @@
 # Julsy Sims
 
-A cosy, cute, animal life sim **for phones, in portrait, by touch**. Same recipe as Bus Buddies: a static site, 2D canvas,
+A cosy village game, in the spirit of Animal Crossing, **for phones, in portrait, by touch**. She plays the westie; the other animals are neighbours. Same recipe as Bus Buddies: a static site, 2D canvas,
 no libraries, no build step, sounds made live, works offline. Kind by design: nobody dies, everything sells for what it cost,
 and nothing bad happens while you're away.
 
-Three questions for any new feature: does it make the animal feel more alive? Does it let her do something lovely for them or their home?
-Does it leave something pleasant to look forward to tomorrow? Not wanted: more needs, bills, decay, streaks, or punishment for absence.
+Three questions for any new feature: does it make the village or a neighbour feel more alive? Does it let her do something lovely for them or for her home?
+Does it leave something pleasant to look forward to tomorrow? Not wanted: need bars, energy limits, bills, decay, streaks, or punishment for absence.
 
 ## Where things are
 
-- `src/catalog.js`: every item, crop, floor, need and animal, as data. `src/world.js`: the lot, building, money, the save.
-  `src/path.js`: finding the way. `src/sim.js`: time, needs, jobs, the garden growing. `src/wishes.js`: what the animal would love today. None of these draw or touch the page.
+- `src/catalog.js`: every item, crop, find, floor and animal, as data. `src/world.js`: her plot, building, her store of furniture, the save.
+  `src/village.js`: the village round it, which never changes and isn't saved. `src/life.js`: days, letters, finds, the shop, friendship, what neighbours say.
+  `src/path.js`: finding the way. `src/sim.js`: time, walking, jobs, the garden growing. `src/goals.js`: the pink note. None of these draw or touch the page.
 - `src/view.js` draws the state and never changes it. `src/main.js` has the buttons, taps, drags and loop.
   `src/sprites.js` loads pictures, `src/audio.js` makes the sound.
 - `art/`: Blender scripts, one per sprite sheet. `kit.py` (shapes, palette, rendering) and `critter.py` (the animals) are shared.
@@ -23,14 +24,15 @@ turns by picking a different picture: `(turn + cam.rot) % 4`. Walls live on tile
 
 ## Art
 
-    bash tools/art.sh furniture        # or house, garden, westie, bunny, cat, bear, fox, icon; no name does all
+    bash tools/art.sh furniture        # or house, garden, village, westie, bunny, cat, bear, fox, icon; no name does all
 
 Change the script, never the `.webp`. `ONLY=bed` (furniture) or `ONLY=walk` (animals) does a quick partial sheet to look at:
 always finish with a full one. A whole animal takes a few minutes. Parts that meet must not overlap in the same plane (black specks).
 
 - **New furniture:** model it in `art/furniture.py`, `item('name')`, then a line in `ITEMS` with the same name and footprint.
-- **New animal:** a line in `KINDS` in `art/critter.py`, a two-line script like `art/bunny.py`, then `ANIMALS` and `LIKES` in the catalogue,
-  a name in `NAMES` in `main.js`, and its files in `sw.js`.
+- **New animal:** a line in `KINDS` in `art/critter.py`, a two-line script like `art/bunny.py`, then `ANIMALS` in the catalogue, and its files in `sw.js`.
+- **New neighbour:** a house in `village.js` and an entry in `folk` (`startLife` in `life.js`, and `load` for homes already saved). `HOUSE` and bed-choosing in `idea` (`sim.js`) assume one neighbour so far.
+- **New letter or thing to say:** a line in `LETTERS` or `CHAT` in `life.js`. Funny, warm, short.
 
 ## Checking
 
@@ -39,5 +41,5 @@ always finish with a full one. A whole animal takes a few minutes. Parts that me
 - When the list of files changes, update `FILES` and bump `CACHE` in `sw.js`.
 - If the shape of the save changes, keep old saves loading (`load` in `world.js`): someone's home is in there.
 - After a touch, browsers send a click to whatever is now under the finger. The canvas cancels `touchend` so a menu that has just opened isn't clicked by it.
-- Every wish needs its steps in `nextStep` (`wishes.js`): a new player should never have to guess what to tap.
+- Everything the note asks for needs its steps in `note` (`goals.js`): a new player should never have to guess what to tap.
 - Phones only let sound start inside a tap: `unlock()` runs on every one.

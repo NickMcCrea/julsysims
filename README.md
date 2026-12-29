@@ -1,25 +1,22 @@
 # Julsy Sims
 
-A cosy little life game for the phone. Pick an animal, look after it, build it a house and grow a garden.
+A cosy little village game for the phone. You're a westie with a cottage, a garden, a neighbour and a shop up the lane.
 No ads, no tracking, no accounts, nothing to install.
 
 ## How to play
 
-- **Who's moving in?** A westie, bunny, cat, bear or fox. Give them a name.
-- **Look around:** drag to move, pinch to zoom, ↺ ↻ to turn the view, 🧱 for cut-away, full or low walls.
-- **Live:** tap a thing to use it, the ground to walk there, or your animal for a cuddle. Jobs queue up at the top left;
-  tap one to cancel it. Left alone, they see to their own needs, and do what they like best: each animal has favourites.
-- **Wishes:** the pink note says what they'd love today. Granting it earns 15 coins; there's no hurry, and no penalty for missing one.
-- **Stuck?** The note says what to tap next, a finger points to it for the first few, and ❓ explains the basics.
-- Lost them? Tap the smiley face at the top to find them.
-- **Build:** drag out a room (floor and walls together), draw walls and paths, tap a wall to add a doorway or window.
-  Time stops while you build. Rubbing out gives all the money back, and ↩ undoes the last thing.
-- **Buy:** pick something, tap where it goes, and tap again to put it down. Tap a thing you own to move or sell it, for what you paid.
-- **Garden:** dig veg beds, plant, and keep them watered: nothing grows in dry soil. 💧 means thirsty, 🧺 means ripe.
-  Sell what you pick, or buy a stove and cook a garden feast (3 veg).
+- **Go anywhere:** tap the ground to walk, tap things to use them. Drag to look around, pinch to zoom, ↺ ↻ to turn the view, 🧱 for the walls.
+- **The pink note** says what to do next. Tap it to be taken there. ❓ explains the basics.
+- **Garden:** tap a veg bed to plant. 💧 means thirsty (nothing grows in dry soil), 🧺 means ripe. More beds are in Build.
+- **Finds:** shells, feathers, mushrooms and other little things turn up round the village overnight.
+- **Neighbour:** tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present.
+- **Shop:** sell what's in your bag and buy furniture. The stock changes every day. Anything can be sold back for what it cost.
+- **Decorate:** put out what you've bought or been given; tap a thing at home to move it or put it away.
+- **Build:** drag out a room, draw walls and paths, tap a wall to add a doorway or window. Rubbing out gives the money back, ↩ undoes.
+- **A new day** comes from sleeping in your bed, or by itself the next real day: new stock, new finds, perhaps a letter.
 
-A second is a minute of their day; sleep goes by faster, and tapping the clock switches to triple speed. The home is saved on the device.
-While the game is shut the garden grows on for as long as it's damp (up to 14 hours of growing). Nothing else changes: nobody gets hungry or sad.
+A second is a minute in the village; tapping the clock switches to triple speed. The home is saved on the device.
+While the game is shut the garden grows on for as long as it's damp (up to 14 hours of growing). Nothing bad ever happens.
 
 With a keyboard: Q/E turn the view, R turns furniture, arrows move, 1-4 switch tabs, Esc puts a tool down.
 

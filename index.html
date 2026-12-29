@@ -17,7 +17,7 @@
 <canvas id="c"></canvas>
 <div id="game" hidden>
   <header>
-    <button class="pill" id="purse" aria-label="Find your animal"><span id="mood">😊</span><span>🪙 <b id="coins">0</b></span></button>
+    <button class="pill" id="purse" aria-label="Coins. Tap to find yourself"><span>🪙 <b id="coins">0</b></span></button>
     <button class="pill" id="time" aria-label="Speed"><span id="clock"></span> <b id="speed">1×</b></button>
     <div class="side">
       <button class="round" id="ask" aria-label="How to play">❓</button>
@@ -33,7 +33,7 @@
     <div id="tip"><span id="hint"></span><button id="turn" class="pill" hidden>↻ Turn</button><button id="put" class="pill" hidden>✓ Put here</button><button id="undo" class="pill" hidden>↩ Undo</button><button id="drop" class="pill" aria-label="Put the tool down" hidden>✕</button></div>
     <div id="tray"></div>
     <nav id="tabs">
-      <button data-m="live"><i>🐾</i>Live</button><button data-m="build"><i>🔨</i>Build</button><button data-m="buy"><i>🛋️</i>Buy</button><button data-m="garden"><i>🌱</i>Garden</button>
+      <button data-m="live"><i>🐾</i>Play</button><button data-m="build"><i>🔨</i>Build</button><button data-m="decor"><i>🛋️</i>Decorate</button><button data-m="bag"><i>🎒</i>Bag</button>
     </nav>
   </footer>
 </div>
@@ -46,8 +46,8 @@
   <button id="go" class="big" hidden></button>
   <button id="fresh" class="plain" hidden>Start a new home</button>
   <div id="who" hidden>
-    <h2>Who’s moving in?</h2>
-    <div id="animals"></div>
+    <h2>A little house, a garden,<br>and a village next door</h2>
+    <div id="me"></div>
     <label>Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
     <button id="begin" class="big">Move in</button>
   </div>

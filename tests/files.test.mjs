@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ITEMS, CROPS, FLOORS, ANIMALS } from '../src/catalog.js';
+import { ITEMS, CROPS, FINDS, FLOORS, ANIMALS } from '../src/catalog.js';
 
 const at = n => JSON.parse(fs.readFileSync(`assets/sprites/${n}.json`, 'utf8')).at;
 
 test('everything in the catalogue has been drawn', () => {
-  const all = { ...at('furniture'), ...at('garden'), ...at('house') }, need = [];
+  const all = { ...at('furniture'), ...at('garden'), ...at('house'), ...at('village') }, need = [];
   for (const [k, t] of Object.entries(ITEMS)) if (t.faces === 0) need.push(k); else for (let i = 0; i < (t.faces ?? 4); i++) need.push(`${k}/${i}`, `${k}~/${i}`);
+  for (const f in FINDS) need.push(`${f}/0`, `${f}~/0`); for (let i = 0; i < 4; i++) need.push(`mailbox_full/${i}`);
   for (const c in CROPS) need.push(`${c}/0`, `${c}/1`, `${c}/2`);
   for (const [f, t] of Object.entries(FLOORS)) for (let i = 0; i < t.turns; i++) need.push(`floor_${f}/${i}`);
   // Shadows are saved as name/turn~

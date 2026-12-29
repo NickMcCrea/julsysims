@@ -1,18 +1,24 @@
-// The lot and everything on it: what is where, what may go where, what it costs. No drawing in here.
+// What is where, what may go where, and what it costs. No drawing in here. The save holds her own plot; the village round it is in village.js.
 //
 // Tiles are 'x,y'. Walls sit on tile edges: 'x,y,n' is the edge on the low-y side of tile x,y and 'x,y,w'
 // the one on its low-x side. A thing's x,y is its lowest corner; turn is 0-3 quarter turns.
-import { LOT, ITEMS, CROPS, FLOORS, EDGES, ANIMALS, BED_PRICE } from './catalog.js';
+import { LOT, MAP, ITEMS, CROPS, GOODS, FLOORS, EDGES, ANIMALS, BED_PRICE } from './catalog.js';
+import { V } from './village.js';
+import { startLife } from './life.js';
 
 export const key = (x, y) => x + ',' + y;
 export const onLot = (x, y) => x >= 0 && y >= 0 && x < LOT.w && y < LOT.h;
+export const onMap = (x, y) => x >= 0 && y >= 0 && x < MAP.w && y < MAP.h;
+/** What stands on a tile edge: her own walls first, then the village's. */
+export const edgeAt = (s, e) => s.edges[e] ?? V.edges[e];
+export const allItems = s => [...s.items, ...V.items];
+export const itemById = (s, id) => s.items.find(i => i.id === id) ?? V.items.find(i => i.id === id);
 export const FACING = [[0, 1], [1, 0], [0, -1], [-1, 0]];     // which way turn 0, 1, 2, 3 looks
 
 export function newWorld(kind = 'westie', name = 'Biscuit') {
   const s = {
-    v: 1, coins: 250, mins: 8 * 60, nextId: 1, wish: null, wishes: 0, wishDay: '',
-    animal: { kind, name, x: 7, y: 9, needs: { food: 70, sleep: 90, fun: 60, wash: 75, loo: 70 } },
-    floors: {}, edges: {}, items: [], beds: {}, basket: {},
+    v: 2, coins: 100, mins: 8 * 60, nextId: 1, animal: { kind, name, x: 7, y: 9 },
+    floors: {}, edges: {}, items: [], beds: {}, basket: {}, store: {},
   };
   // The starter cottage: one big room, a bathroom in the corner, and a patch of garden.
   const free = { ...s, coins: 1e6 };
@@ -22,12 +28,12 @@ export function newWorld(kind = 'westie', name = 'Biscuit') {
   for (const [t, x, y, turn] of [['loo', 3, 4, 1], ['bath', 3, 3, 0], ['bed', 9, 3, 0], ['fridge', 6, 3, 0], ['lamp', 8, 3, 0],
     ['bookshelf', 3, 5, 1], ['rug', 6, 5, 0], ['toybox', 3, 7, 1], ['plant', 9, 7, 0],
     ['appletree', 1, 2, 0], ['pine', 14, 1, 0], ['bush', 2, 9, 0], ['flowers', 5, 9, 0], ['flowers', 8, 9, 0]]) {
-    if (!place(free, t, x, y, turn)) throw new Error('starter ' + t);
+    if (cantPlace(free, t, x, y, turn)) throw new Error('starter ' + t); free.items.push({ id: free.nextId++, type: t, x, y, turn });
   }
-  for (let y = 8; y < 12; y++) free.floors[key(6, y)] = 'path';
+  for (let y = 8; y < 16; y++) free.floors[key(6, y)] = 'path';
   for (const [x, y] of [[9, 10], [10, 10], [9, 12], [10, 12]]) free.beds[key(x, y)] = { crop: null, grown: 0, wet: 0 };
   free.beds['9,10'] = { crop: 'carrot', grown: 2, wet: 6 }; free.beds['10,10'] = { crop: 'strawberry', grown: 2.6, wet: 0 };
-  return { ...free, coins: s.coins };
+  startLife(free); return { ...free, coins: s.coins };
 }
 
 // ---------- things ----------
@@ -40,8 +46,11 @@ export function footprint(type, x, y, turn) {
 export const tilesOf = it => footprint(it.type, it.x, it.y, it.turn);
 export const middle = ts => [ts.reduce((n, t) => n + t[0], 0) / ts.length, ts.reduce((n, t) => n + t[1], 0) / ts.length];
 export const itemAt = (s, x, y, flat = false) => s.items.find(it => !!ITEMS[it.type].flat === flat && tilesOf(it).some(t => t[0] === x && t[1] === y));
-export const blocked = (s, x, y) => !onLot(x, y) || key(x, y) in s.beds || !!itemAt(s, x, y);
+const fixed = new Set(V.items.filter(it => !ITEMS[it.type].flat).flatMap(tilesOf).map(t => key(...t)));
+export const blocked = (s, x, y) => !onMap(x, y) || fixed.has(key(x, y)) || (onLot(x, y) && (key(x, y) in s.beds || !!itemAt(s, x, y)));
 
+/** Things she owns but hasn't put out. */
+export function keepInStore(s, type, n = 1) { s.store[type] = (s.store[type] ?? 0) + n; if (s.store[type] <= 0) delete s.store[type]; }
 /** Why a thing can't go there, or null if it can. */
 export function cantPlace(s, type, x, y, turn, moving = null) {
   const tiles = footprint(type, x, y, turn), flat = !!ITEMS[type].flat;
@@ -57,11 +66,12 @@ export function cantPlace(s, type, x, y, turn, moving = null) {
   }
   return null;
 }
+/** Put out something from the store. */
 export function place(s, type, x, y, turn = 0) {
-  if (s.coins < ITEMS[type].price || cantPlace(s, type, x, y, turn)) return null;
-  const it = { id: s.nextId++, type, x, y, turn }; s.items.push(it); s.coins -= ITEMS[type].price; return it;
+  if (!s.store[type] || cantPlace(s, type, x, y, turn)) return null;
+  const it = { id: s.nextId++, type, x, y, turn }; s.items.push(it); keepInStore(s, type, -1); return it;
 }
-export function sell(s, it) { s.items.splice(s.items.indexOf(it), 1); s.coins += ITEMS[it.type].price; }
+export function putAway(s, it) { s.items.splice(s.items.indexOf(it), 1); keepInStore(s, it.type); }
 
 // ---------- walls and floors ----------
 
@@ -132,9 +142,9 @@ export function digBed(s, x, y) {
 export function takeBed(s, x, y) { const k = key(x, y), b = s.beds[k]; if (!b) return false; s.coins += BED_PRICE + (b.crop ? CROPS[b.crop].seed : 0); delete s.beds[k]; return true; }
 export const ripe = b => !!b.crop && b.grown >= CROPS[b.crop].hours;
 export const stage = b => ripe(b) ? 2 : b.grown > CROPS[b.crop].hours * 0.4 ? 1 : 0;
-export const veg = s => Object.entries(s.basket).reduce((n, [c, k]) => n + (CROPS[c].inedible ? 0 : k), 0);
-export const basketWorth = s => Object.entries(s.basket).reduce((n, [c, k]) => n + CROPS[c].sells * k, 0);
-export function sellBasket(s) { const c = basketWorth(s); s.coins += c; s.basket = {}; return c; }
+export const veg = s => Object.entries(s.basket).reduce((n, [c, k]) => n + (CROPS[c] && !CROPS[c].inedible ? k : 0), 0);
+/** Add to the basket, or take out with a minus. */
+export function carry(s, good, n = 1) { s.basket[good] = (s.basket[good] ?? 0) + n; if (s.basket[good] <= 0) delete s.basket[good]; }
 /** Take n things to eat out of the basket, cheapest first. */
 export function eatVeg(s, n) {
   if (veg(s) < n) return false;
@@ -149,11 +159,17 @@ export const save = s => JSON.stringify(s);
 export function load(text) {
   try {
     const s = JSON.parse(text);
-    if (s?.v !== 1 || !(s.animal.kind in ANIMALS)) return null;
-    s.items = s.items.filter(it => it.type in ITEMS);
+    if (![1, 2].includes(s?.v) || !(s.animal.kind in ANIMALS)) return null;
+    s.items = s.items.filter(it => it.type in ITEMS && !ITEMS[it.type].fixed);
     for (const b of Object.values(s.beds)) if (b.crop && !(b.crop in CROPS)) b.crop = null;
-    // Homes saved before wishes came along start from the first one.
-    s.wish ??= null; s.wishes ??= 0; s.wishDay ??= '';
+    // Homes from before there was a village: keep everything, open the gate, and let the village come to life round it.
+    if (s.v === 1) {
+      s.v = 2; s.store = {}; delete s.animal.needs; for (const k of ['wish', 'wishes', 'wishDay', 'lastWish']) delete s[k];
+      for (let y = LOT.h - 1; y >= 8 && !s.floors[key(6, y)] && !(key(6, y) in s.beds) && !itemAt(s, 6, y); y--) s.floors[key(6, y)] = 'path';
+      startLife(s);
+    }
+    for (const g in s.basket) if (!(g in GOODS)) delete s.basket[g];
+    for (const t in s.store) if (!(t in ITEMS)) delete s.store[t];
     return s;
   } catch { return null; }
 }

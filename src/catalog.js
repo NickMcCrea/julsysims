@@ -1,44 +1,27 @@
 // Everything there is, as plain data. To add a thing: draw it in art/, then add a line here.
 // w and d are the footprint in tiles when it faces the front (turn 0); pictures are named after the key.
 
-export const LOT = { w: 18, h: 16 };
+export const MAP = { w: 38, h: 25 };        // the whole village
+export const LOT = { w: 18, h: 16 };        // her own plot, in the top corner: the only part that can be built on
 
-export const NEEDS = {
-  food:  { name: 'Tummy',  icon: '🥕', perHour: 5.5 },
-  sleep: { name: 'Sleep',  icon: '💤', perHour: 4.6 },
-  fun:   { name: 'Fun',    icon: '🎈', perHour: 6 },
-  wash:  { name: 'Clean',  icon: '🫧', perHour: 4 },
-  loo:   { name: 'Loo',    icon: '🚽', perHour: 8 },
-};
-
-// What an animal can do with a thing. `gives` is per game minute while doing it. It stops after `mins`,
-// or as soon as `until` is full. pose: which pictures; on: it climbs on, sitting `up` tiles high (else it stands in front).
+// What can be done with a thing. mins: game minutes it takes. pose: which pictures. on: climb on, sitting `up` tiles high (else stand in front).
 const USE = {
-  sleep:  { name: 'Sleep', icon: '💤', pose: 'sleep', gives: { sleep: 0.24 }, until: 'sleep', mins: 600, on: true, up: 0.38 },
-  snack:  { name: 'Snack', icon: '🥪', pose: 'eat', gives: { food: 1.6 }, until: 'food', mins: 22 },
-  salad:  { name: 'Garden feast', icon: '🥗', pose: 'eat', gives: { food: 2.8, fun: 1.6 }, mins: 30, needs: 3 },
-  watch:  { name: 'Watch telly', icon: '📺', pose: 'idle', gives: { fun: 1.3 }, until: 'fun', mins: 80 },
-  lounge: { name: 'Put feet up', icon: '🛋️', pose: 'sit', gives: { fun: 0.9, sleep: 0.3 }, until: 'fun', mins: 70, on: true, up: 0.38 },
-  sit:    { name: 'Sit', icon: '🪑', pose: 'sit', gives: { fun: 0.5, sleep: 0.25 }, until: 'fun', mins: 40, on: true, up: 0.36 },
-  bath:   { name: 'Bubble bath', icon: '🛁', pose: 'bath', gives: { wash: 2.4, fun: 0.3 }, until: 'wash', mins: 60, on: true, up: 0.55 },
-  loo:    { name: 'Use loo', icon: '🚽', pose: 'sit', gives: { loo: 9 }, until: 'loo', mins: 14, on: true, up: 0.36 },
-  read:   { name: 'Read', icon: '📖', pose: 'idle', gives: { fun: 1 }, until: 'fun', mins: 60 },
-  play:   { name: 'Play', icon: '🧸', pose: 'cheer', gives: { fun: 1.5 }, until: 'fun', mins: 40 },
-  sniff:  { name: 'Smell flowers', icon: '🌸', pose: 'cheer', gives: { fun: 1 }, until: 'fun', mins: 15 },
-  dance:  { name: 'Splash', icon: '💦', pose: 'cheer', gives: { fun: 1.4, wash: 0.3 }, until: 'fun', mins: 30 },
+  sleep:  { name: 'Sleep till morning', icon: '💤', pose: 'sleep', on: true, up: 0.38 },
+  snack:  { name: 'Have a snack', icon: '🥪', pose: 'eat', mins: 8 },
+  salad:  { name: 'Cook a garden feast', icon: '🥗', pose: 'eat', mins: 12, needs: 3 },
+  watch:  { name: 'Watch telly', icon: '📺', pose: 'idle', mins: 20 },
+  lounge: { name: 'Put paws up', icon: '🛋️', pose: 'sit', mins: 30, on: true, up: 0.38 },
+  sit:    { name: 'Sit', icon: '🪑', pose: 'sit', mins: 25, on: true, up: 0.36 },
+  bath:   { name: 'Bubble bath', icon: '🛁', pose: 'bath', mins: 20, on: true, up: 0.55 },
+  loo:    { name: 'Use loo', icon: '🚽', pose: 'sit', mins: 6, on: true, up: 0.36 },
+  read:   { name: 'Read', icon: '📖', pose: 'idle', mins: 15 },
+  play:   { name: 'Play', icon: '🧸', pose: 'cheer', mins: 10 },
+  sniff:  { name: 'Smell flowers', icon: '🌸', pose: 'cheer', mins: 6 },
+  splash: { name: 'Splash', icon: '💦', pose: 'cheer', mins: 10 },
 };
 for (const k in USE) USE[k].id = k;
 
-// What each animal likes best: how much more often it chooses these for itself. Anything not listed counts as 1.
-// `garden` is going to look at the veg, `dash` is tearing round in circles for no reason.
-export const LIKES = {
-  westie: { sniff: 4, play: 3, garden: 3, dash: 3 },
-  bunny:  { garden: 5, sniff: 3, dash: 2 },
-  cat:    { lounge: 5, sit: 3, watch: 2, garden: 0.5, dance: 0.2 },
-  bear:   { lounge: 3, dance: 3, read: 2, garden: 2, dash: 0.3 },
-  fox:    { dash: 4, dance: 3, play: 2, read: 2 },
-};
-
+// fixed: part of the village, never sold. opens: what happens on reaching it.
 export const ITEMS = {
   bed:       { name: 'Cosy bed',     price: 120, w: 1, d: 2, uses: [USE.sleep] },
   fridge:    { name: 'Fridge',       price: 100, w: 1, d: 1, uses: [USE.snack] },
@@ -54,15 +37,21 @@ export const ITEMS = {
   lamp:      { name: 'Lamp',         price: 30,  w: 1, d: 1, glow: 1.14 },
   plant:     { name: 'House plant',  price: 20,  w: 1, d: 1 },
   rug:       { name: 'Round rug',    price: 35,  w: 2, d: 2, flat: true, faces: 0 },
+  bench:     { name: 'Garden bench', price: 60,  w: 2, d: 1, uses: [USE.sit] },
+  lantern:   { name: 'Lantern',      price: 45,  w: 1, d: 1, faces: 1, glow: 1.36 },
   appletree: { name: 'Apple tree',   price: 60,  w: 1, d: 1, faces: 1 },
   pine:      { name: 'Pine tree',    price: 50,  w: 1, d: 1, faces: 1 },
   bush:      { name: 'Rose bush',    price: 25,  w: 1, d: 1, faces: 1, uses: [USE.sniff] },
   flowers:   { name: 'Flowers',      price: 12,  w: 1, d: 1, faces: 1, uses: [USE.sniff] },
-  pond:      { name: 'Little pond',  price: 80,  w: 1, d: 1, faces: 1, uses: [USE.dance] },
+  pond:      { name: 'Little pond',  price: 80,  w: 1, d: 1, faces: 1, uses: [USE.splash] },
+  mailbox:   { name: 'Letterbox',    fixed: true, w: 1, d: 1, opens: 'mail' },
+  counter:   { name: 'Shop',         fixed: true, w: 2, d: 1, opens: 'shop' },
+  shopshelf: { name: 'Shelf',        fixed: true, w: 1, d: 1, opens: 'shop' },
+  shopsign:  { name: 'Shop sign',    fixed: true, w: 1, d: 1 },
+  bigpond:   { name: 'Village pond', fixed: true, w: 3, d: 2, uses: [USE.splash] },
 };
 
-// hours: game hours of damp soil from seed to ripe. gives: how many you pick.
-// A carrot fits inside one short visit; a pumpkin is a project. inedible: never put in a feast (pumpkins are worth too much to).
+// hours: game hours of damp soil from seed to ripe. gives: how many you pick. inedible: never used in a feast.
 export const CROPS = {
   carrot:     { name: 'Carrots',      icon: '🥕', seed: 4,  hours: 3,  gives: 4, sells: 2 },
   strawberry: { name: 'Strawberries', icon: '🍓', seed: 8,  hours: 6,  gives: 6, sells: 3 },
@@ -72,6 +61,17 @@ export const CROPS = {
 };
 export const BED_PRICE = 10, WET_HOURS = 14;
 
+// Little things that turn up round the village overnight. often: how likely, next to the others.
+export const FINDS = {
+  shell:    { name: 'Pink shell',       icon: '🐚', sells: 8,  often: 4, about: 'You can hear the sea in it. Or your own ears. Hard to say.' },
+  mushroom: { name: 'Spotty mushroom',  icon: '🍄', sells: 6,  often: 5, about: 'Very handsome. Not for eating.' },
+  acorn:    { name: 'Acorns',           icon: '🌰', sells: 5,  often: 5, about: 'A whole oak tree, folded up small.' },
+  feather:  { name: 'Blue feather',     icon: '🪶', sells: 10, often: 3, about: 'Somebody flew off in a hurry.' },
+  clover:   { name: 'Four-leaf clover', icon: '🍀', sells: 18, often: 2, about: 'You don’t find these. They find you.' },
+  gem:      { name: 'Pretty stones',    icon: '💎', sells: 30, often: 1, about: 'They were just lying there, shining.' },
+};
+export const GOODS = { ...CROPS, ...FINDS };
+
 export const FLOORS = {
   wood:   { name: 'Wood',   price: 3, turns: 2 },
   tile:   { name: 'Tiles',  price: 3, turns: 2 },
@@ -80,4 +80,5 @@ export const FLOORS = {
 };
 export const EDGES = { wall: { price: 4 }, window: { price: 12 }, door: { price: 15 } };
 
+// Everyone who has been drawn. She plays the westie; the others are, or will be, neighbours.
 export const ANIMALS = { westie: 'Westie', bunny: 'Bunny', cat: 'Cat', bear: 'Bear', fox: 'Fox' };
