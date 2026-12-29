@@ -3,8 +3,10 @@
 // Tiles are 'x,y'. Walls sit on tile edges: 'x,y,n' is the edge on the low-y side of tile x,y and 'x,y,w'
 // the one on its low-x side. A thing's x,y is its lowest corner; turn is 0-3 quarter turns.
 import { LOT, MAP, ITEMS, CROPS, GOODS, FLOORS, EDGES, ANIMALS, BED_PRICE } from './catalog.js';
-import { V, HOUSE } from './village.js';
-import { startLife } from './life.js';
+import { V, DOORSTEPS } from './village.js';
+import { startLife, catchUp } from './life.js';
+import { shutsOff } from './path.js';
+import { roomFor } from './cottage.js';
 
 export const key = (x, y) => x + ',' + y;
 export const onLot = (x, y) => x >= 0 && y >= 0 && x < LOT.w && y < LOT.h;
@@ -61,9 +63,12 @@ export function settle(s, type, turn, [px, py], moving = null) {
 }
 /** A good free spot to start a thing off: in the middle of the house, or on the grass for garden things. */
 export function freeSpot(s, type, turn = 0) {
-  const out = ITEMS[type].outdoor, inn = Object.keys(s.floors).map(k => k.split(',').map(Number)).filter(t => indoors(s, ...t)), c = out ? [4, 11] : inn.length ? middle(inn) : [7, 9]; let best = null;
-  for (let y = 0; y < LOT.h; y++) for (let x = 0; x < LOT.w; x++) { if (cantPlace(s, type, x, y, turn)) continue; const ts = footprint(type, x, y, turn), wrong = ts.some(t => out ? s.floors[key(...t)] : !indoors(s, ...t)), m = middle(ts), d = Math.hypot(m[0] - c[0], m[1] - c[1]) + (wrong ? 99 : 0); if (!best || d < best[1]) best = [m.map(v => v + 0.5), d]; }
-  return best?.[0] ?? null;
+  const out = ITEMS[type].outdoor, room = roomFor(s, type), within = (r, [x, y]) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3], rooms = Object.values(s.rooms);
+  // In the room it was bought for, or else in the front room, or failing that anywhere indoors.
+  const floor = Object.keys(s.floors).map(k => k.split(',').map(Number)).filter(t => indoors(s, ...t)), right = t => room ? within(room, t) : !rooms.some(r => within(r, t)), some = floor.filter(right), inn = some.length ? some : floor, c = out ? [4, 11] : inn.length ? middle(inn) : [7, 9], all = [];
+  for (let y = 0; y < LOT.h; y++) for (let x = 0; x < LOT.w; x++) { if (cantPlace(s, type, x, y, turn)) continue; const ts = footprint(type, x, y, turn), wrong = ts.some(t => out ? s.floors[key(...t)] : !indoors(s, ...t)), m = middle(ts), d = Math.hypot(m[0] - c[0], m[1] - c[1]) + (wrong ? 99 : 0) + (out || ts.every(right) ? 0 : 20); all.push([m.map(v => v + 0.5), d, x, y]); }
+  // The nearest that leaves a way past to everything else.
+  all.sort((a, b) => a[1] - b[1]); return (all.find(p => p[1] < 99 && !shutsOff(s, type, p[2], p[3], turn)) ?? all[0])?.[0] ?? null;
 }
 /** Why a thing can't go there, or null if it can. */
 export function cantPlace(s, type, x, y, turn, moving = null) {
@@ -182,9 +187,10 @@ export function load(text) {
       for (let y = LOT.h - 1; y >= 8 && !s.floors[key(6, y)] && !(key(6, y) in s.beds) && !itemAt(s, 6, y); y--) s.floors[key(6, y)] = 'path';
       startLife(s);
     }
+    catchUp(s);
     // The village gets new trees and hedges now and then: nothing to find, and nobody, may be left under one.
     for (const k in s.finds) if (blocked(s, ...k.split(',').map(Number))) delete s.finds[k];
-    for (const a of [s.animal, ...s.folk]) if (V.water.has(key(a.x, a.y)) || fixed.has(key(a.x, a.y))) [a.x, a.y] = a === s.animal ? [6, 16] : [...HOUSE.start];
+    for (const a of [s.animal, ...s.folk]) if (V.water.has(key(a.x, a.y)) || fixed.has(key(a.x, a.y))) [a.x, a.y] = a === s.animal ? [6, 16] : [...DOORSTEPS[a.home]];
     for (const g in s.basket) if (!(g in GOODS)) delete s.basket[g];
     for (const t in s.store) if (!(t in ITEMS)) delete s.store[t];
     return s;

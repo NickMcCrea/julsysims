@@ -5,6 +5,7 @@ import * as W from '../src/world.js';
 import * as P from '../src/path.js';
 import * as Sim from '../src/sim.js';
 import * as L from '../src/life.js';
+import * as C from '../src/cottage.js';
 import { V, STROLLS, STREAM } from '../src/village.js';
 import { note, learning } from '../src/goals.js';
 
@@ -61,7 +62,7 @@ test('plant, water, pick, and stop a feast without wasting food', () => {
   const s = rich(), m = Sim.newMind(); Sim.order(m, Sim.bedJob(s, 9, 12, 'carrot')); run(s, m, 12); assert.equal(s.beds['9,12'].crop, 'carrot'); assert.equal(Sim.bedJob(s, 9, 12), null, 'damp enough to finish: no watering');
   s.beds['9,12'].wet = 0; const g = s.beds['9,12'].grown; run(s, m, 5); assert.equal(s.beds['9,12'].grown, g, 'dry soil: no growing'); Sim.order(m, Sim.bedJob(s, 9, 12)); run(s, m, 10); assert.ok(s.beds['9,12'].wet > 0);
   s.beds['9,12'].grown = 99; Sim.order(m, Sim.bedJob(s, 9, 12)); run(s, m, 10); assert.equal(s.basket.carrot, 4);
-  L.buy(s, 'stove'); W.place(s, 'stove', 5, 6); Sim.order(m, use(s, 'stove')); while (!m.doing?.busy) run(s, m, 0.1); Sim.finish(m); assert.equal(s.basket.carrot, 4); Sim.order(m, use(s, 'stove')); run(s, m, 20); assert.equal(s.basket.carrot, 1);
+  const cook = () => Sim.order(m, { ...use(s, 'stove'), dish: 'feastbowl' }); L.buy(s, 'stove'); W.place(s, 'stove', 5, 6); cook(); while (!m.doing?.busy) run(s, m, 0.1); Sim.finish(m); assert.equal(s.basket.carrot, 4); cook(); run(s, m, 20); assert.equal(s.basket.carrot, 1); assert.equal(s.basket.feastbowl, 1);
 });
 
 test('sleeping goes to seven the next morning, and the village wakes up new', () => {
@@ -113,7 +114,7 @@ test('the note always says what to do, all the way through', () => {
   assert.equal(learning(s), false); s.folk[0].favour = null;
   // After that there is always something to suggest, right through a day and a night.
   const seen = new Set(), ui = { mode: 'live', speed: 1 }, next = () => { const n = note(s, ui); assert.ok(n.text && n.say); seen.add(n.icon); return n; };
-  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].visited = s.day; assert.match(next().text, /something new/); s.store = {}; assert.match(next().text, /could do with a round rug/); s.coins = 0; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /Saving for a round rug/); s.stock = []; assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
+  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].visited = s.day; assert.match(next().text, /something new/); s.store = {}; assert.match(next().text, /could do with a round rug/); s.coins = 0; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /splashing/); s.dips = { day: s.day, n: 6 }; assert.match(next().text, /Saving for a round rug/); s.stock = []; s.works = 'bathroom'; assert.match(next().text, /builders/); s.works = null; s.built = C.STEPS.map(t => t.id); s.pages.cottage = 1; assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
   for (const want in GOODS) { s.folk[0].favour = { want, n: 1 }; assert.ok(note(s, { mode: 'live', speed: 1 })?.say, want); }
 });
 
@@ -136,4 +137,38 @@ test('rain waters the garden, and every season comes round', () => {
 test('a home saved before the stream was there loads with nothing and nobody left in it', () => {
   const s = W.newWorld(); s.finds = { [`${STREAM},5`]: 'shell', '8,19': 'gem' }; Object.assign(s.folk[0], { x: STREAM, y: 9 }); s.animal.x = STREAM; s.animal.y = 20;
   const t = W.load(W.save(s)); assert.deepEqual(t.finds, { '8,19': 'gem' }); for (const a of [t.animal, t.folk[0]]) { assert.ok(!W.blocked(t, a.x, a.y)); assert.ok(P.findPath(t, [a.x, a.y], [[8, 17]])); }
+});
+
+const grow = s => { for (const t of C.STEPS) { s.coins = t.price; assert.equal(C.hire(s, t.id), null, t.id); assert.equal(s.coins, 0); s.mins += 1440; L.newDay(s); assert.ok(!s.fresh.no, t.id); s.fresh = null; } };
+const doors = s => Object.keys(s.edges).filter(e => s.edges[e] === 'door').every(e => W.sides(e).every(t => P.findPath(s, me(s), [t])));
+test('every step of the cottage goes up, can be walked into, and loses nothing', () => {
+  const s = W.newWorld(), had = s.items.length; grow(s); assert.ok(C.STEPS.every(t => s.built.includes(t.id))); assert.equal(C.nextStep(s), null);
+  assert.equal(s.items.length + Object.values(s.store).reduce((a, b) => a + b, 0), had); assert.ok(doors(s)); for (const k in s.floors) if (W.indoors(s, ...k.split(',').map(Number))) assert.ok(W.blocked(s, ...k.split(',').map(Number)) || P.findPath(s, me(s), [k.split(',').map(Number)]), k); assert.equal(Object.keys(s.beds).length, 8);
+  // everything the rooms want has somewhere to go, without boxing her in
+  for (const t of [...L.wanted(s)]) { W.keepInStore(s, t); assert.ok(W.place(s, t, ...W.settle(s, t, 0, W.freeSpot(s, t)), 0), t); } assert.ok(doors(s)); assert.ok(P.findPath(s, me(s), P.besides(s, W.tilesOf(s.items.find(i => i.type === 'bed'))).flat()));
+});
+
+test('the builders fit round a home that is already built on, or give the money back', () => {
+  const s = W.newWorld(); s.coins = 999; assert.equal(W.buildRoom(s, 10, 3, 13, 6, 'wood'), null); assert.ok(W.putEdge(s, '10,5,w', 'door')); W.keepInStore(s, 'sofa'); assert.ok(W.place(s, 'sofa', 11, 4, 0)); s.coins = 180; assert.equal(C.hire(s, 'bathroom'), null); s.mins += 1440; L.newDay(s); assert.ok(s.built.includes('bathroom')); assert.ok(doors(s)); assert.ok(s.items.some(i => i.type === 'sofa') || s.store.sofa);
+  const t = W.newWorld(); t.coins = 180; C.hire(t, 'bathroom'); W.eachTile(0, 0, 17, 15, (x, y) => { if (!t.floors[W.key(x, y)]) t.beds[W.key(x, y)] ??= { crop: null, grown: 0, wet: 0 }; }); L.newDay(t); assert.ok(t.fresh.no); assert.equal(t.coins, 180); assert.equal(t.works, null);
+});
+
+test('two more neighbours move in, sleep in their own beds, and only ask for what can be had', () => {
+  const s = W.newWorld(), minds = {}; for (let d = 2; d < 60; d++) { s.mins = ((d - 1) * 24 + 7) * 60; L.newDay(s); for (const f of s.folk) assert.ok(L.gettable(s, f.favour.want), f.favour.want); if (d === 20) W.keepInStore(s, 'stove'), assert.ok(W.place(s, 'stove', 5, 6)); }
+  assert.deepEqual(s.folk.map(f => f.name), ['Clover', 'Bramble', 'Maple']); s.mins = (59 * 24 - 0.5) * 60; run(s, Sim.newMind(), 45, minds); assert.deepEqual(s.folk.map(f => minds[f.kind].doing?.job.use?.pose), ['sleep', 'sleep', 'sleep']); assert.equal(new Set(s.folk.map(f => minds[f.kind].doing.job.id)).size, 3);
+});
+
+test('the pond: a tap in time meets somebody, a miss costs nothing, and only so many bring coins', () => {
+  const s = W.newWorld(), m = Sim.newMind(), pond = V.items.find(i => i.type === 'bigpond'); Sim.order(m, { kind: 'use', id: pond.id, use: ITEMS.bigpond.uses[0] }); let n = 0, quiet = false;
+  for (let i = 0; i < 20 * 240 && !quiet; i++) for (const e of Sim.step(s, m, {}, 0.05)) if (e.what === 'bite' && Math.random() < 0.7) { const got = Sim.scoop(s, m); assert.ok(got.coins > 1); n++; quiet ||= !!got.last; } assert.equal(Sim.scoop(s, m), null); assert.ok(n > 0 && n <= L.DIPS); s.dips = { day: s.day, n: L.DIPS }; assert.equal(L.dip(s).coins, 1);
+});
+
+test('a festival comes in every season, once each, and the book fills up', () => {
+  const s = W.newWorld(), names = []; for (let d = 1; d <= 28; d++) { s.day = d; s.mins = ((d - 1) * 24 + 12) * 60; if (L.party(s)) { names.push(L.party(s).name); assert.ok(L.joinIn(s)); assert.equal(L.joinIn(s), null); } } assert.equal(new Set(names).size, 4); assert.equal(L.fullPage(s), 'fests'); const had = s.coins; L.collect(s, 'fests'); assert.ok(s.coins > had); assert.equal(L.collect(s, 'fests'), null);
+  for (const p in L.PAGES) assert.ok(L.PAGES[p].all.length > 3, p);
+});
+
+test('a home from before the builders came loads, and keeps what it had', () => {
+  const s = W.newWorld(); for (const k of ['built', 'works', 'fresh', 'rooms', 'grown', 'pond', 'cooked', 'fests', 'pages', 'dips', 'recipes']) delete s[k]; for (const k of ['home', 'visited']) delete s.folk[0][k]; s.folk[0].friend = 9; s.coins = 321;
+  const t = W.load(JSON.stringify(s)); assert.equal(t.coins, 321); assert.equal(t.folk[0].home, 'next'); assert.deepEqual(L.learn(t), ['cake', 'sorbet']); L.newDay(t); assert.ok(note(t, { mode: 'live', speed: 1 }).say);
 });

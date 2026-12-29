@@ -8,7 +8,9 @@ start(samples=48); S = Sheet(); H, T = 1.55, 0.12
 rnd = random.Random(4)
 STYLES = dict(home=dict(wall='#fff1d6', trim='wood_d', frame='white', door='rose', flowers=('pink', 'rose', 'white')),
               blue=dict(wall='#a9cfe6', trim='white', frame='white', door='yellow', flowers=('yellow', 'orange', 'white')),
-              shop=dict(wall='#f6c9a0', trim='teal', frame='cream', door='teal', flowers=('red', 'white', 'lilac')))
+              shop=dict(wall='#f6c9a0', trim='teal', frame='cream', door='teal', flowers=('red', 'white', 'lilac')),
+              log=dict(wall='wood', trim='wood_d', frame='cream', door='green_d', flowers=('red', 'orange', 'yellow')),
+              plum=dict(wall='#cdb7ea', trim='white', frame='white', door='orange', flowers=('yellow', 'white', 'lilac')))
 
 
 def base(st, name, gap=None):
@@ -19,6 +21,8 @@ def base(st, name, gap=None):
     solid = lambda x, z: not (g[0] - 0.05 < x < g[1] + 0.05 and g[2] - 0.04 < z < g[3] + 0.04)
     if name == 'blue':
         for i in range(9): z = 0.36 + i * 0.133; [box((0.25, 0.03, 0.125), (x, -T / 2 - 0.005, z), st['wall'], 0.008, rot=(-5, 0, 0)) for x in (-0.375, -0.125, 0.125, 0.375) if solid(x, z)]
+    elif name == 'log':
+        for i in range(8): z = 0.37 + i * 0.148; [cyl(0.072, 0.251, (x, -T / 2, z), ('wood', 'wood_l', 'honey')[(i * 2) % 3], rot=(0, 90, 0), bevel=0) for x in (-0.375, -0.125, 0.125, 0.375) if solid(x, z)]
     elif name == 'shop':
         for i in range(14):
             for k in range(3):

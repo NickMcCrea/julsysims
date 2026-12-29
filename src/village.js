@@ -38,10 +38,25 @@ for (const a of [['shopsign', 34, 15], ['flowers', 31, 14], ['bush', 30, 15], ['
 for (const a of [['lantern', 4, 16], ['lantern', 15, 16], ['lantern', 20, 16], ['lantern', 29, 16], ['bench', 11, 16], ['bigpond', 11, 20], ['bench', 16, 21, 3], ['lantern', 9, 19],
   ['appletree', 2, 20], ['pine', 5, 23], ['bush', 7, 21], ['flowers', 9, 23], ['oak', 19, 23], ['appletree', 25, 22], ['well', 21, 21], ['signpost', 26, 19], ['log', 14, 23], ['stump', 4, 21], ['rock', 1, 22], ['rock', 17, 23], ['rock', 27, 20], ['birch', 3, 22], ['birch', 23, 24], ['stump', 34, 20], ['flowers', 18, 20], ['bush', 27, 22], ['pine', 30, 20], ['appletree', 33, 23], ['flowers', 29, 23], ['pine', 36, 21], ['pine', 0, 24]]) put(...a);
 
+// further up the lane: two empty cottages, for whoever moves in
+house(39, 8, 43, 12, 'wood', '41,13,n', ['40,8,n', '42,8,n', '39,10,w', '39,13,n', '43,13,n', '44,10,w']);
+for (const a of [['bed', 39, 8], ['fireplace', 41, 8], ['armchair', 41, 10], ['clock', 43, 8], ['stove', 43, 10, 3], ['table', 40, 12], ['bookshelf', 40, 8], ['lamp', 43, 12]]) put(...a);
+house(46, 8, 50, 12, 'carpet', '48,13,n', ['47,8,n', '49,8,n', '46,10,w', '46,13,n', '50,13,n', '51,10,w']);
+for (const a of [['bed', 46, 8], ['dresser', 47, 8], ['piano', 49, 8], ['rug', 48, 10], ['beanbag', 47, 11], ['wardrobe', 50, 10, 3], ['plant', 46, 12], ['lamp', 50, 12]]) put(...a);
+for (const x of [41, 48]) for (let y = 13; y < 17; y++) V.floors[`${x},${y}`] = 'path';
+for (const a of [['log', 43, 15], ['stump', 39, 14], ['bush', 42, 14], ['pine', 38, 10], ['pine', 38, 13], ['oak', 41, 5], ['pine', 43, 4], ['lantern', 40, 16], ['beehive', 44, 13],
+  ['flowers', 47, 14], ['flowers', 49, 14], ['flowers', 49, 15], ['flowers', 47, 15], ['bush', 51, 14], ['birch', 45, 5], ['birch', 52, 7], ['appletree', 48, 5], ['washing', 52, 11, 1], ['lantern', 50, 16], ['bench', 45, 16],
+  ['birch', 41, 22], ['pine', 45, 23], ['oak', 49, 21], ['flowers', 43, 20], ['rock', 47, 20], ['bench', 39, 20, 2], ['bush', 52, 21], ['appletree', 51, 23], ['picnic', 8, 22]]) put(...a);
+
 /** The village houses: the pictures their outsides are made of, and which tiles they cover. */
-export const HOUSES = [{ id: 'next', style: 'blue', roof: '#7f8fd0', rect: [21, 8, 26, 12] }, { id: 'shop', style: 'shop', roof: '#e8895f', rect: [30, 9, 35, 12] }];
-/** Where the neighbour lives, and where neighbours like to wander. */
-export const HOUSE = { x0: 21, y0: 8, x1: 26, y1: 12, start: [23, 14] };
-export const STROLLS = [[23, 15], [8, 17], [14, 17], [19, 19], [10, 19], [15, 20], [25, 19], [33, 16], [22, 6], [25, 15]];
+export const HOUSES = [{ id: 'next', style: 'blue', roof: '#7f8fd0', rect: [21, 8, 26, 12] }, { id: 'shop', style: 'shop', roof: '#e8895f', rect: [30, 9, 35, 12] },
+  { id: 'bear', style: 'log', roof: '#7fae78', rect: [39, 8, 43, 12] }, { id: 'fox', style: 'plum', roof: '#e39a5c', rect: [46, 8, 50, 12] }];
+/** Where neighbours live: just outside each front door. */
+export const DOORSTEPS = { next: [23, 14], bear: [41, 14], fox: [48, 14] };
+/** Which house a tile is in, if any. */
+export const houseOn = (x, y) => HOUSES.find(({ rect: r }) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])?.id ?? null;
+/** Round the picnic table, on festival days; and where neighbours like to wander the rest of the time. */
+export const PARTY = [[8, 21], [10, 22], [9, 21], [7, 22], [8, 23]];
+export const STROLLS = [[23, 15], [8, 17], [14, 17], [19, 19], [10, 19], [15, 20], [25, 19], [33, 16], [22, 6], [25, 15], [41, 15], [48, 15], [44, 18], [38, 17]];
 export const SHOPKEEPER = { kind: 'cat', name: 'Marmalade', x: 32, y: 9 };
 export const byType = t => V.items.find(i => i.type === t);

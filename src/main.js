@@ -1,10 +1,12 @@
 // Puts it together: the screens and buttons, taps and drags, the save, and the loop.
-import { ITEMS, CROPS, FINDS, GOODS, FLOORS, ANIMALS, EDGES, LOT, BED_PRICE } from './catalog.js';
+import { ITEMS, CROPS, FINDS, GOODS, DISHES, PONDFOLK, FESTIVALS, FLOORS, ANIMALS, EDGES, LOT, BED_PRICE } from './catalog.js';
 import * as W from './world.js';
 import * as Sim from './sim.js';
 import * as L from './life.js';
+import * as C from './cottage.js';
+import { shutsOff } from './path.js';
 import * as View from './view.js';
-import { byType, SHOPKEEPER } from './village.js';
+import { byType, SHOPKEEPER, houseOn, DOORSTEPS } from './village.js';
 import { loadSheets, loadPictures, icon, has } from './sprites.js';
 import * as Snd from './audio.js';
 import { note, learning } from './goals.js';
@@ -35,7 +37,13 @@ const closeCard = () => { $('help').hidden = true; if (mode === 'bag') fillTray(
 const btn = (text, fn, cls = 'big') => { const b = el('button', cls, text); b.onclick = () => { Snd.unlock(); Snd.sfx('tap'); fn(); }; return b; };
 const face = (kind, name, extra = '') => { const d = el('header', 'face'); d.append(icon(`${kind}:idle0/0`, 84), el('h2', '', safe(name) + extra)); return d; };
 const picture = type => View.picOf(type, (4 - View.cam.rot) % 4), goodPic = g => g in CROPS ? `${g}/2` : `${g}/0`;
+/** A picture from the sheets, or an emoji if there isn't one. */
+const pic = (name, size) => { if (has(name)) return icon(name, size); const g = el('i', 'glyph', name); g.style.fontSize = size * 0.62 + 'px'; g.style.height = size + 'px'; return g; };
 const gifted = type => `🎁 ${ITEMS[type].name}. It’s in Decorate, ready to put out.`;
+
+/** A present, and any recipe that has come with a new heart, as news for the card. */
+const news = present => [present && gifted(present), ...L.learn(s).map(d => `📖 New recipe: ${DISHES[d].icon} ${DISHES[d].name}! Cook it at a stove.`)].filter(Boolean).join('<br>');
+const HELLO = { bear: 'Oh. Hello. I’m Bramble. I’ve just moved in. I’ve got one chair and a lot of blankets, so I’m nearly finished.', fox: 'You must be the one with the garden! I’m Maple. I chose this cottage for the light, and also because it was the only one left.' };
 
 // What to do, in four lines. Shown when a new home starts and from the ❓ button.
 /** The things that aren't needed often, each with its name on. */
@@ -44,39 +52,82 @@ function showMore() {
 }
 function showHelp(first = false) {
   if (first) return openCard('how', el('h2', '', `Welcome home, ${safe(s.animal.name)}!`), icon('westie:cheer0/0', 120), el('p', 'story', `This is your cottage, and that’s your garden. ${s.folk[0].name} lives next door, and there’s a little shop up the lane.`), el('p', 'story', 'Grow things, find things, make friends, and make your home just how you like it.'), el('p', 'tipnote', 'The pink note at the top always says what you could do next. <b>Tap it and you’ll go and do it.</b>'), btn('Let’s go!', closeCard));
-  const rows = [['🐾', 'Go anywhere', 'Tap the ground to walk there. Tap things to use them, and shiny finds to pick them up.'], ['🌱', 'Grow and gather', 'Tap a veg bed to plant. 💧 means thirsty, 🧺 means ready to pick.'], ['💛', 'Make friends', 'Tap your neighbour to chat. Bring them what they’re thinking of.'], ['🛋️', 'Make it yours', 'Sell and shop at Marmalade’s, then Decorate and Build at home.']];
+  const rows = [['🐾', 'Go anywhere', 'Tap the ground to walk there. Tap things to use them, and shiny finds to pick them up.'], ['🌱', 'Grow and gather', 'Tap a veg bed to plant. 💧 means thirsty, 🧺 means ready to pick.'], ['💛', 'Make friends', 'Tap a neighbour to chat. Bring them what they’re thinking of, and they’ll teach you recipes.'], ['🪣', 'Dip and cook', 'Tap the pond to dip your net. Tap a stove to cook what you’ve grown.'], ['🏠', 'Make it yours', 'Marmalade sells furniture and knows some builders. The 📖 Book shows what’s left to find.']];
   openCard('how', el('h2', '', 'How to play'), ...rows.map(r => el('div', 'row', `<i>${r[0]}</i><p><b>${r[1]}</b>${r[2]}</p>`)), el('p', 'end', 'The pink note says what to do next. Tap it and you’ll be taken there.<br>There’s no rush, and you can’t get it wrong.'), btn('Got it', closeCard));
 }
 function showLetter() {
   const l = L.openMail(s); View.changed(); if (!l) return toast('No post today'); const { item, coins, good, n } = l.gift, gift = el('div', 'gift');
-  if (item) gift.append(icon(picture(item), 84)); else if (good) gift.append(icon(goodPic(good), 84)); else gift.append(el('i', '', '🪙'));
+  if (item) gift.append(icon(picture(item), 84)); else if (good) gift.append(pic(goodPic(good), 84)); else gift.append(el('i', '', '🪙'));
   gift.append(el('p', '', item ? `<b>${ITEMS[item].name}</b>It’s in Decorate, ready to put out.` : good ? `<b>${GOODS[good].name}${n > 1 ? ' × ' + n : ''}</b>In your bag.` : `<b>${coins} coins</b>`));
   Snd.sfx('happy'); openCard('letter', el('p', 'say', `Dear ${safe(s.animal.name)},`), el('p', 'say', l.say), el('p', 'from', L.signed(s, l)), gift, btn('Lovely!', closeCard));
 }
-function showTalk(f, say = null, news = '') {
+function showTalk(f, say = null, told = '') {
   s.did.met = 1; f.visited = s.day; const h = L.hearts(f), name = f.name;
-  if (say === null) { if (f.favour) say = L.askFor(f); else { const c = L.chat(s, f); say = c.say; if (c.present) news = gifted(c.present); } }
-  const card = [face(f.kind, name, `<small>${'❤️'.repeat(h)}${'🤍'.repeat(5 - h)}</small>`), el('p', 'say', say)]; if (news) card.push(el('p', 'news', news));
-  if (L.canGive(s, f)) { const { want, n } = f.favour; card.push(btn(`Give ${n > 1 ? n + ' ' : ''}${GOODS[want].icon}`, () => { const r = L.doFavour(s, f); Snd.sfx('coins'); m.joyUntil = time + 3; showTalk(f, 'Oh, thank you! You’ve made my whole day.', `🪙 ${r.coins}${r.present ? '<br>' + gifted(r.present) : ''}`); })); }
-  card.push(btn('Have a chat', () => { const c = L.chat(s, f); showTalk(f, c.say, c.present ? gifted(c.present) : ''); }, 'soft'));
+  if (say === null && !f.met && f.home !== 'next') say = HELLO[f.home].replace(/Bramble|Maple/, f.name); f.met = 1;
+  if (say === null) { if (f.favour) say = L.askFor(f); else { const c = L.chat(s, f); say = c.say; told = news(c.present); } }
+  const card = [face(f.kind, name, `<small>${'❤️'.repeat(h)}${'🤍'.repeat(5 - h)}</small>`), el('p', 'say', say)]; if (told) card.push(el('p', 'news', told));
+  if (L.canGive(s, f)) { const { want, n } = f.favour; card.push(btn(`Give ${n > 1 ? n + ' ' : ''}${GOODS[want].icon}`, () => { const r = L.doFavour(s, f); Snd.sfx('coins'); m.joyUntil = time + 3; showTalk(f, 'Oh, thank you! You’ve made my whole day.', [`🪙 ${r.coins}`, news(r.present)].filter(Boolean).join('<br>')); })); }
+  card.push(btn('Have a chat', () => { const c = L.chat(s, f); showTalk(f, c.say, news(c.present)); }, 'soft'));
   const goods = Object.keys(s.basket).filter(g => L.spare(s, g)); if (goods.length && f.gifted !== s.day) card.push(btn('Give a present', () => showGive(f, goods), 'soft'));
   card.push(btn('Bye for now', closeCard, 'plain')); openCard('talk', ...card);
 }
 function showGive(f, goods) {
-  const row = el('div', 'goods'); for (const g of goods) row.append(tile(goodPic(g), GOODS[g].name, 'Give one', () => { const r = L.givePresent(s, f, g); if (!r) return; Snd.sfx('happy'); showTalk(f, r.loved ? 'For me? I love these! How did you know?' : 'For me? That’s so kind. Thank you!', r.present ? gifted(r.present) : ''); }));
+  const row = el('div', 'goods'); for (const g of goods) row.append(tile(goodPic(g), GOODS[g].name, 'Give one', () => { const r = L.givePresent(s, f, g); if (!r) return; Snd.sfx('happy'); showTalk(f, r.loved ? 'For me? I love these! How did you know?' : 'For me? That’s so kind. Thank you!', news(r.present)); }));
   openCard('talk', face(f.kind, f.name), el('p', 'say', 'What would you like to give? One present a day.'), row, btn('Back', () => showTalk(f), 'plain'));
 }
-function tile(pic, name, small, fn, off = false) { const b = btn('', fn, 'card'); b.append(icon(pic, 60), el('span', '', name), el('small', '', small)); b.disabled = off; return b; }
+function tile(name0, name, small, fn, off = false) { const b = btn('', fn, 'card'); b.append(pic(name0, 60), el('span', '', name), el('small', '', small)); b.disabled = off; return b; }
 function showShop(say = null) {
   s.did.shop = 1; const top = $('help').scrollTop, open = cardOpen(), worth = L.spareWorth(s), kept = s.folk.find(f => f.favour && s.basket[f.favour.want]), stock = el('div', 'goods'), back = el('div', 'goods');
   const need = L.wanted(s), good = el('div', 'goods wanted');
   for (const t of [...s.stock].sort((a, b) => (need.indexOf(a) + 99) % 99 - (need.indexOf(b) + 99) % 99)) (need.includes(t) ? good : stock).append(tile(picture(t), ITEMS[t].name, `🪙 ${ITEMS[t].price}`, () => { if (!L.buy(s, t)) return no('Not enough coins yet'); Snd.sfx('coins'); showShop(`${ITEMS[t].name}! Good choice. It’s in Decorate when you get home.`); }, s.coins < ITEMS[t].price));
   for (const t in s.store) back.append(tile(picture(t), ITEMS[t].name + (s.store[t] > 1 ? ` × ${s.store[t]}` : ''), `🪙 ${ITEMS[t].price}`, () => { L.sellBack(s, t); Snd.sfx('coins'); showShop('I’ll find it a good home.'); }));
+  // the builders: the next room or two
+  const rooms = el('div', 'rooms'); for (const t of C.STEPS.filter(t => !s.built.includes(t.id) && t.id !== s.works).slice(0, s.works ? 0 : 2)) {
+    const b = btn(`<i>${t.icon}</i><span><b>${t.name}</b>${t.about}</span><em>🪙 ${t.price}</em>`, () => { const why = C.hire(s, t.id); if (why) return no(why); Snd.sfx('coins'); showShop(`I’ll send the builders round tonight. You’ll wake up to ${t.beds ? 'a bigger garden' : 'a ' + t.name.toLowerCase()}!`); }, 'room'); b.disabled = s.coins < t.price; rooms.append(b);
+  }
   const parts = [face(SHOPKEEPER.kind, SHOPKEEPER.name, `<small>You have 🪙 ${s.coins}</small>`), el('p', 'say', say ?? 'Welcome in! Take your time. There’ll be something different tomorrow.')];
   if (worth) parts.push(btn(`Sell what’s in your bag 🪙 ${worth}`, () => { const c = L.sellGoods(s); Snd.sfx('coins'); showShop(`Lovely stuff. That’s 🪙 ${c} for you.`); }));
   if (kept) parts.push(el('p', 'end', `(We’ll keep back the ${GOODS[kept.favour.want].icon} ${safe(kept.name)} asked for.)`));
-  if (good.children.length) parts.push(el('h3', '', '🏠 Your cottage could do with'), good); if (stock.children.length) parts.push(el('h3', '', 'Also in today'), stock); if (Object.keys(s.store).length) parts.push(el('h3', '', 'Sell back, for what it cost'), back);
+  if (s.works) parts.push(el('p', 'news', `${C.iconOf(s.works)} The builders are coming tonight. Sleep, and see what’s there in the morning.`));
+  if (good.children.length) parts.push(el('h3', '', '🏠 Your cottage could do with'), good); if (rooms.children.length) parts.push(el('h3', '', '🔨 Make your home bigger'), rooms); if (stock.children.length) parts.push(el('h3', '', 'Also in today'), stock); if (Object.keys(s.store).length) parts.push(el('h3', '', 'Sell back, for what it cost'), back);
   openCard('shop', ...parts, btn('Bye for now', closeCard, 'plain')); if (open) $('help').scrollTop = top;
+}
+// ---------- the stove, the pond, festivals and the book ----------
+/** What a dish needs, as pictures, with what she hasn't got shown faintly. */
+const recipe = d => Object.entries(DISHES[d].from).map(([c, n]) => c === 'any' ? `${n} of any veg` : `${n} ${CROPS[c].icon}`).join(' + ');
+function showKitchen(it) {
+  const row = el('div', 'goods'); for (const d of [...s.recipes].sort((a, b) => L.canCook(s, b) - L.canCook(s, a))) row.append(tile(d + '/0', DISHES[d].name.replace(/s$/, ''), recipe(d), () => { closeCard(); ask({ kind: 'use', id: it.id, use: ITEMS.stove.uses[0], dish: d }); }, !L.canCook(s, d)));
+  const more = Object.keys(DISHES).length - s.recipes.length;
+  openCard('shop', el('h2', '', '🍳 What shall we cook?'), row, el('p', 'end', more ? `Good friends share their recipes. ${more} still to learn.` : 'You know every recipe in the village!'), btn('Not now', closeCard, 'plain'));
+}
+function caught(got) {
+  const p = PONDFOLK[got.who]; Snd.sfx(got.first ? 'happy' : 'coins'); View.float(`${p.icon} 🪙 +${got.coins}`, s.animal.x + 0.5, s.animal.y + 0.5, 1.5); toast(`${got.first ? 'New! ' : ''}${p.name}. ${got.first ? p.about : got.coins > 1 ? 'Left you a little something.' : 'Just came to wave.'}`); if (got.last) setTimeout(() => toast('Everybody in the pond has said hello today'), 2600);
+}
+function showParty(done = null) {
+  const fest = L.party(s); if (!fest) return toast('The table’s being tidied away. Same again next year!');
+  if (done) { Snd.sfx('happy'); m.joyUntil = time + 5; const gift = el('div', 'gift'); gift.append(icon(picture(done.gift), 84), el('p', '', `<b>${ITEMS[done.gift].name}</b>For coming. It’s in Decorate, ready to put out.`)); return openCard('letter', el('h2', '', `${fest.icon} ${fest.name}`), el('p', 'say', 'Everybody ate too much. Somebody sang. It was exactly right.'), gift, ...[news(null), ...done.presents.map(gifted)].filter(Boolean).map(t => el('p', 'news', t)), btn('Lovely!', closeCard)); }
+  if (L.partied(s)) return openCard('talk', el('h2', '', `${fest.icon} ${fest.name}`), el('p', 'say', 'You’ve already had two helpings. Nobody’s counting. Would you like a third?'), btn('Go on, then', closeCard));
+  const row = el('div', 'goods'), join = g => showParty(L.joinIn(s, g)); for (const g of Object.keys(s.basket).filter(g => L.spare(s, g))) row.append(tile(goodPic(g), GOODS[g].name, 'Share one', () => join(g)));
+  openCard('shop', el('h2', '', `${fest.icon} ${fest.name}`), el('p', 'say', fest.say), ...(row.children.length ? [el('h3', '', 'What will you put on the table?'), row] : []), btn('I’ve brought my appetite', () => join(null), 'soft'), btn('Back in a bit', closeCard, 'plain'));
+}
+function showBook(page = L.fullPage(s) ?? 'finds', say = '') {
+  const P = L.PAGES[page], tabs = el('div', 'pages'), row = el('div', 'goods'), from = { finds: FINDS, garden: CROPS, pond: PONDFOLK, kitchen: DISHES, fests: FESTIVALS, cottage: Object.fromEntries(C.STEPS.map(t => [t.id, t])) }[page];
+  for (const [k, p] of Object.entries(L.PAGES)) { const b = btn(`${p.icon}<small>${L.onPage(s, k)}/${p.all.length}</small>`, () => showBook(k), k === page ? 'on' : ''); b.setAttribute('aria-label', p.name); if (L.onPage(s, k) === p.all.length && !s.pages[k]) b.classList.add('look'); tabs.append(b); }
+  for (const k of P.all) {
+    const t = from[k], got = P.has(s, k), art = { finds: k + '/0', garden: k + '/2', kitchen: k + '/0', fests: t.gift && picture(t.gift) }[page] ?? t.icon;
+    // Things not found yet say when or how, so there's always something to go on.
+    const when = page === 'cottage' ? 'Ask at the shop' : page === 'fests' ? `Fifth day of ${k}` : t.season ? `In ${t.season}` : t.rain ? 'When it rains' : t.night ? 'At night' : page === 'kitchen' && !s.recipes.includes(k) ? 'A friend knows it' : 'Not yet';
+    const b = tile(art, got || page === 'kitchen' || page === 'cottage' || page === 'fests' ? t.name : '???', got ? '✓' : when, () => showBook(page, got ? t.about ?? t.say ?? `Worth ${t.sells} each at the shop.` : page === 'kitchen' && s.recipes.includes(k) ? `You need ${recipe(k)}, and a stove.` : `${when}.`)); if (!got) b.classList.add('unseen'); row.append(b);
+  }
+  const full = L.onPage(s, page) === P.all.length, parts = [el('h2', '', '📖 Village book'), tabs, el('h3', '', `${P.name}: ${L.onPage(s, page)} of ${P.all.length}`)]; if (say) parts.push(el('p', 'say', say));
+  if (full && !s.pages[page]) parts.push(btn('🎁 You filled a page! Open your present', () => { const g = L.collect(s, page); Snd.sfx('happy'); showBook(page, g.item ? gifted(g.item) : `🪙 ${g.coins}! Well done, you.`); }));
+  const top = $('help').scrollTop, open = cardOpen(); openCard('shop book', ...parts, row, btn('Close the book', closeCard, 'plain')); if (open && say) $('help').scrollTop = top;
+}
+/** The builders have been in the night. */
+function showWorks() {
+  const { id, no: none, moved } = s.fresh, name = C.nameOf(id).toLowerCase(); s.fresh = null; View.changed();
+  if (none) return openCard('letter', el('h2', '', 'A note from the builders'), el('p', 'say', `We couldn’t find room for the ${name}, so here’s your 🪙 ${C.priceOf(id)} back. Clear some garden next to the house and ask us again.`), btn('All right', closeCard));
+  Snd.sfx('happy'); m.joyUntil = time + 4; openCard('letter', el('p', 'big-glyph', C.iconOf(id)), el('h2', '', id === 'patch' ? 'Your garden’s bigger!' : `Your ${name}’s ready!`), el('p', 'say', id === 'patch' ? 'The builders came in the night and dug four more veg beds.' : 'The builders came in the night. They’ve swept up, and had only one of your biscuits.'), ...(moved ? [el('p', 'news', '📦 They moved a few things out of the way. They’re safe in Decorate.')] : []), btn('Let’s see!', () => { closeCard(); View.lookHome(); }));
 }
 const hideMenu = () => { $('menu').hidden = true; };
 
@@ -89,8 +140,8 @@ function setMode(k) { if (building() !== (k === 'build' || k === 'decor') && k !
 function choose(t) { tool = tool && JSON.stringify(tool) === JSON.stringify(t) ? null : t; carry = hover = ghost = null; if (tool?.k === 'item') { turn = 0; offer(tool.type); } Snd.sfx('tap'); fillTray(); }
 /** Start a thing off somewhere sensible, in view, ready to be dragged. */
 function offer(type) { ghost = W.freeSpot(s, type, turn); if (!ghost) return; const [x, y] = View.toScreen(...ghost); if (x < 50 || x > innerWidth - 70 || y < 170 || y > innerHeight - 270) View.lookAt(...ghost); }
-function card(pic, name, price, t, cls = '', n = 0) {
-  const b = el('button', 'card ' + cls); b.append(has(pic) ? icon(pic, 56) : el('i', '', pic), el('span', '', name), el('small', '', price === null ? n ? '× ' + n : '&nbsp;' : `🪙 ${price}${t.f ? ' a tile' : ''}`));
+function card(name0, name, price, t, cls = '', n = 0) {
+  const b = el('button', 'card ' + cls); b.append(has(name0) ? icon(name0, 56) : el('i', '', name0), el('span', '', name), el('small', '', price === null ? n ? '× ' + n : '&nbsp;' : `🪙 ${price}${t.f ? ' a tile' : ''}`));
   b.classList.toggle('on', !!tool && JSON.stringify(tool) === JSON.stringify(t)); b.onclick = () => choose(t); return b;
 }
 function fillTray() {
@@ -104,7 +155,7 @@ function fillTray() {
     if (!t.children.length) t.append(el('p', 'none', L.nextBuy(s) ? `Nothing waiting to go out. The shop has a ${ITEMS[L.nextBuy(s)].name.toLowerCase()} today.` : 'Nothing waiting to go out. There’s always something new at the shop.'));
   }
   if (mode === 'bag') {
-    for (const g in s.basket) { const b = tile(goodPic(g), GOODS[g].name, '× ' + s.basket[g], () => toast(g in FINDS ? FINDS[g].about : `Worth ${CROPS[g].sells} each at the shop`)); t.append(b); }
+    for (const g in s.basket) { const b = tile(goodPic(g), GOODS[g].name, '× ' + s.basket[g], () => toast(g in FINDS ? FINDS[g].about : GOODS[g].about ?? `Worth ${CROPS[g].sells} each at the shop`)); t.append(b); }
     if (!t.children.length) t.append(el('p', 'none', 'Your bag’s empty. Pick your veg, and look for little things round the village.'));
   }
   t.scrollLeft = at; hint();
@@ -122,23 +173,24 @@ function syncTop() {
   if ($('wish').dataset.now !== w + how) { $('wish').dataset.now = w + how; $('wish').replaceChildren(w, el('small', '')); $('wish').lastChild.textContent = how; $('wish').hidden = !w; }
   const look = learning(s) && step?.at?.el ? document.querySelector(step.at.el) : null; for (const e of document.querySelectorAll('.look')) if (e !== look) e.classList.remove('look'); look?.classList.add('look');
   const jobs = [...(m.doing ? [m.doing.job] : []), ...m.jobs].filter(j => j.kind !== 'go'), sig = JSON.stringify(jobs);
-  if ($('jobs').dataset.sig !== sig) { $('jobs').dataset.sig = sig; $('jobs').replaceChildren(...jobs.map((j, i) => { const b = el('button', 'job', j.use?.icon ?? { water: '💧', plant: '🌱', pick: '🧺', mail: '✉️', shop: '🛍️', talk: '💬' }[j.what ?? j.open] ?? '🐾'); b.title = 'Never mind this one'; b.onclick = () => { Sim.cancel(m, m.doing?.job.kind === 'go' ? i + 1 : i); Snd.sfx('take'); }; return b; })); }
+  if ($('jobs').dataset.sig !== sig) { $('jobs').dataset.sig = sig; $('jobs').replaceChildren(...jobs.map((j, i) => { const b = el('button', 'job', j.use?.icon ?? { water: '💧', plant: '🌱', pick: '🧺', mail: '✉️', shop: '🛍️', talk: '💬', party: '🎉' }[j.what ?? j.open] ?? '🐾'); b.title = 'Never mind this one'; b.onclick = () => { Sim.cancel(m, m.doing?.job.kind === 'go' ? i + 1 : i); Snd.sfx('take'); }; return b; })); }
 }
 
 // ---------- taps ----------
 const ask = job => { follow = true; if (Sim.order(m, job)) Snd.sfx('tap'); };
 /** What the pink note says, and what to point at. */
 let step = null;
-const guide = () => note(s, { mode, tool: tool || carry, ghost, menu: !$('menu').hidden, busy: !!m.jobs.length || (!!m.doing && m.doing.job.kind !== 'go'), there: !!m.doing?.busy, speed });
-const visit = open => ask({ kind: 'visit', open, id: byType(open === 'mail' ? 'mailbox' : 'counter').id });
+const guide = () => note(s, { mode, tool: tool || carry, ghost, menu: !$('menu').hidden, busy: !!m.jobs.length || (!!m.doing && m.doing.job.kind !== 'go'), there: !!m.doing?.busy, net: m.doing?.busy && m.doing.job.use?.id === 'net' ? m.doing.bite ? 'bite' : 'wait' : null, speed });
+const visit = open => ask({ kind: 'visit', open, id: byType({ mail: 'mailbox', party: 'picnic' }[open] ?? 'counter').id });
 function useThing(it, px, py) {
-  const t = ITEMS[it.type], uses = t.uses, theirs = !s.items.includes(it); if (t.opens) { visit(t.opens); return true; } if (!uses) return false;
-  if (theirs && it.type === 'bed') return toast(`That’s ${s.folk[0].name}’s bed!`), true;
-  const go = u => { if (u.needs > W.veg(s)) return no(`Needs ${u.needs} veg from the garden`); ask({ kind: 'use', id: it.id, use: u }); const [cx, cy] = W.middle(W.tilesOf(it)); View.float(u.name, cx + 0.5, cy + 0.5, 1); };
+  const t = ITEMS[it.type], uses = t.uses, theirs = !s.items.includes(it); if (t.opens) { visit(t.opens); return true; } if (it.type === 'picnic' && L.party(s)) { visit('party'); return true; } if (!uses) return false;
+  if (theirs && it.type === 'bed') { const f = s.folk.find(f => f.home === houseOn(it.x, it.y)); return toast(f ? `That’s ${f.name}’s bed!` : 'It’s made up, ready for somebody'), true; }
+  const go = u => { if (u.id === 'cook' && !theirs) return showKitchen(it); if (u.id === 'cook') return toast('Best use your own stove'); if (u.id === 'net') speed = 1; ask({ kind: 'use', id: it.id, use: u }); const [cx, cy] = W.middle(W.tilesOf(it)); View.float(u.name, cx + 0.5, cy + 0.5, 1); };
   if (uses.length === 1) go(uses[0]); else menu(px, py, t.name, uses.map(u => [u.icon, u.name, () => go(u)])); return true;
 }
 /** Tapping the note takes her to whatever it is talking about. */
 function takeMe() {
+  if (m.doing?.bite) return caught(Sim.scoop(s, m));
   const a = step?.at; follow = !building(); if (!a || a.el || mode !== 'live') { if (a?.el) document.querySelector(a.el)?.click(); return; }
   if (a.find) { const [x, y] = a.find.split(',').map(Number); return ask({ kind: 'find', x, y }); }
   if (a.folk) ask({ kind: 'visit', open: 'talk', who: a.folk }); else if (a.item) useThing(a.item, innerWidth / 2, innerHeight / 2);
@@ -149,12 +201,15 @@ function callAt(h) {
   if (h.id === 'shop') return visit('shop');
   const f = s.folk.find(f => h.tiles.has(W.key(f.x, f.y))); if (f) return ask({ kind: 'visit', open: 'talk', who: f.kind });
   if (!h.door) return no('It needs a doorway first');
-  if (h.id === 'next') { toast(`${s.folk[0].name}’s out and about`); return ask({ kind: 'go', x: h.door.outside[0], y: h.door.outside[1] }); }
+  if (h.id in DOORSTEPS) { const own = s.folk.find(f => f.home === h.id); toast(own ? `${own.name}’s out and about` : 'Nobody lives here yet. It’s been swept, though'); return ask({ kind: 'go', x: h.door.outside[0], y: h.door.outside[1] }); }
   const [dx, dy] = h.door.inside, near = [...h.tiles].map(k => k.split(',').map(Number)).filter(t => !W.blocked(s, ...t)).sort((a, b) => Math.hypot(a[0] - dx, a[1] - dy) - Math.hypot(b[0] - dx, b[1] - dy))[0];
   if (near) { ask({ kind: 'go', x: near[0], y: near[1] }); View.float('🏠', h.door.at[0], h.door.at[1], 1.2); }
 }
 function tap(px, py, touch = false) {
   if (!$('menu').hidden) return hideMenu();
+  // With a net in the pond, a tap anywhere is a scoop. Too soon does no harm, unless she's tapping a long way off to leave.
+  if (m.doing?.bite) return caught(Sim.scoop(s, m));
+  if (m.doing?.busy && m.doing.job.use?.id === 'net') { const [hx, hy] = View.toMap(px, py); if (Math.hypot(hx - s.animal.x - 0.5, hy - s.animal.y - 0.5) < 3.5) return toast('Not yet. Wait for the splash…'); }
   const [x, y] = View.toMap(px, py).map(Math.floor), shut = building() ? null : View.houseAt(s, px, py), bed = View.pick(s, px, py, b => b.bed)?.bed ?? (!shut && W.key(x, y) in s.beds ? W.key(x, y) : null);
   if (!building()) {
     if (View.pointerHit(px, py, 30)) return takeMe();       // the pointing finger or arrow is a button too
@@ -199,11 +254,11 @@ function tap(px, py, touch = false) {
 function tapBed(k, px, py, crop = null) {
   const [x, y] = k.split(',').map(Number), b = s.beds[k], job = Sim.bedJob(s, x, y, crop); if (job) return ask(job);
   if (b.crop) { const left = CROPS[b.crop].hours - b.grown; return toast(`${CROPS[b.crop].name}: ready in about ${Math.ceil(left)} hour${left > 1 ? 's' : ''}`); }
-  menu(px, py, 'Plant something', Object.entries(CROPS).map(([c, t]) => [t.icon, `${t.name} <small>🪙${t.seed} · ${t.hours}h · worth ${t.gives * t.sells}</small>`, () => ask(Sim.bedJob(s, x, y, c))]));
+  menu(px, py, 'Plant something', Object.entries(CROPS).filter(([, t]) => L.inSeason(s, t)).map(([c, t]) => [t.icon, `${t.name}${t.season ? ` <small>${t.season} only</small>` : ''} <small>🪙${t.seed} · ${t.hours}h · worth ${t.gives * t.sells}</small>`, () => ask(Sim.bedJob(s, x, y, c))]));
 }
 const stopUsing = it => { if (m.doing?.job.id === it.id) Sim.finish(m); };
 function putThing(p) {
-  const type = carry?.type ?? tool.type, [x, y] = W.settle(s, type, turn, p, carry), why = W.cantPlace(s, type, x, y, turn, carry); if (why) return no(why);
+  const type = carry?.type ?? tool.type, [x, y] = W.settle(s, type, turn, p, carry), why = W.cantPlace(s, type, x, y, turn, carry) ?? (shutsOff(s, type, x, y, turn, carry) ? 'That would block the way. Try along a wall' : null); if (why) return no(why);
   if (carry) { change(() => Object.assign(carry, { x, y, turn })); carry = null; } else { change(() => W.place(s, type, x, y, turn)); s.did.decor = 1; tool = null; }
   ghost = null; Snd.sfx('put'); View.changed(); fillTray();
 }
@@ -260,7 +315,7 @@ addEventListener('keydown', e => {
 });
 
 // ---------- buttons ----------
-for (const b of $('tabs').children) b.onclick = () => { Snd.unlock(); setMode(b.dataset.m); Snd.sfx('tap'); };
+for (const b of $('tabs').children) b.onclick = () => { Snd.unlock(); if (b.dataset.m === 'book') { Snd.sfx('tap'); if (building()) setMode('live'); return showBook(); } setMode(b.dataset.m); Snd.sfx('tap'); };
 $('turn').onclick = turnIt; $('put').onclick = () => putThing(ghost); $('drop').onclick = () => { putDown(); View.changed(); Snd.sfx('take'); fillTray(); };
 $('undo').onclick = () => { if (!undo) return; s = W.load(undo); undo = null; $('undo').hidden = true; if (m.doing?.job.id && !W.itemById(s, m.doing.job.id)) Sim.finish(m); putDown(); View.changed(); Snd.sfx('take'); fillTray(); };
 $('purse').onclick = () => { follow = true; Snd.sfx('tap'); }; $('wish').onclick = () => { Snd.sfx('tap'); takeMe(); }; $('left').onclick = () => spin(-1); $('right').onclick = () => spin(1);
@@ -289,12 +344,14 @@ $('begin').onclick = () => { Snd.unlock(); s = W.newWorld(ME, $('name').value.tr
 // ---------- the loop ----------
 function react(e) {
   const a = s.animal;
-  if (e.what === 'cant-reach') no(`${a.name} can’t get there`); else if (e.what === 'poor') no('Not enough coins for seeds'); else if (e.what === 'hungry-basket') no(`Needs ${e.n} veg from the garden`);
+  if (e.what === 'cant-reach') no(`${a.name} can’t get there`); else if (e.what === 'poor') no('Not enough coins for seeds'); else if (e.what === 'hungry-basket') no('There isn’t enough in your bag for that');
+  else if (e.what === 'cooked') { const d = DISHES[e.dish]; View.float(`${d.icon} +1`, a.x + 0.5, a.y + 0.5, 1.3); Snd.sfx('happy'); m.joyUntil = time + 2.5; toast(e.first ? `${d.name}! ${d.about}` : `${d.name}, ready to share or sell`); }
+  else if (e.what === 'bite') { Snd.sfx('water'); View.float('❗', a.x + 0.5, a.y + 0.5, 1.4); } else if (e.what === 'missed') toast('It slipped away. Here comes another…'); else if (e.what === 'pond-rest') toast('They’ve gone for a nap. Try again in a bit');
   else if (e.what === 'picked') { View.float(`${CROPS[e.crop].icon} +${e.n}`, e.x + 0.5, e.y + 0.5, 0.9); View.hop(e.crop, e.x, e.y); Snd.sfx('pick'); }
   else if (e.what === 'found') { View.float(`${FINDS[e.find].icon} +1`, e.x + 0.5, e.y + 0.5, 0.9); Snd.sfx('pick'); if (e.first) { m.joyUntil = time + 2.5; toast(`${FINDS[e.find].name}! ${FINDS[e.find].about}`); } }
-  else if (e.what === 'visit') { if (e.open === 'mail') showLetter(); else if (e.open === 'shop') showShop(); else talkTo(s.folk.find(f => f.kind === e.who)); }
-  else if (e.what === 'morning') { View.changed(); toast(L.turned(s) ? { spring: '🌸 Spring is here!', summer: '☀️ It’s summer!', autumn: '🍂 Autumn has come to the village', winter: '❄️ It snowed in the night!' }[L.seasonOf(s)] : s.mail ? 'Good morning! There’s post for you' : 'Good morning! Something’s new in the village'); }
-  else if (e.what === 'start') { if (e.job.kind === 'garden') Snd.sfx(e.job.what === 'water' ? 'water' : 'dig'); }
+  else if (e.what === 'visit') { if (e.open === 'mail') showLetter(); else if (e.open === 'shop') showShop(); else if (e.open === 'party') showParty(); else talkTo(s.folk.find(f => f.kind === e.who)); }
+  else if (e.what === 'morning') { View.changed(); toast(L.festivalOn(s) ? `${L.festivalOn(s).icon} It’s the ${L.festivalOn(s).name} today!` : s.folk.some(f => !f.met && f.home !== 'next') ? 'Somebody new has moved in up the lane!' : L.turned(s) ? { spring: '🌸 Spring is here!', summer: '☀️ It’s summer!', autumn: '🍂 Autumn has come to the village', winter: '❄️ It snowed in the night!' }[L.seasonOf(s)] : s.mail ? 'Good morning! There’s post for you' : 'Good morning! Something’s new in the village'); }
+  else if (e.what === 'start') { if (e.job.use?.id === 'net') toast('Wait for the ❗, then tap anywhere'); if (e.job.kind === 'garden') Snd.sfx(e.job.what === 'water' ? 'water' : 'dig'); }
   else if (e.what === 'done') { View.float('✨', a.x + 0.5, a.y + 0.5); Snd.sfx('happy'); m.joyUntil = time + 2; }
   if (mode === 'bag' && ['picked', 'found', 'done'].includes(e.what)) fillTray();
 }
@@ -313,6 +370,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); View.pace((now - last) / 1000); last = now; time += dt;
   if (s) {
     if (playing) step = guide();
+    if (playing && s.fresh && !cardOpen() && !building() && !m.doing) showWorks();
     if (playing) Snd.outside(building() || L.seasonOf(s) === 'winter' ? 0 : L.raining(s), L.hourOf(s) > 6 && L.hourOf(s) < 19);
     if (playing && !building() && !cardOpen()) for (const e of Sim.step(s, m, minds, dt, speed)) react(e);
     if (playing && follow && !building()) View.chase(...(m.at ?? [s.animal.x, s.animal.y]).map(v => v + 0.5), dt);
@@ -323,9 +381,9 @@ function frame(now) {
 addEventListener('resize', View.resize);
 
 let got = 0;
-const sheets = ['house', 'furniture', 'garden', 'village', 'nature', 'cottage', ...Object.keys(ANIMALS)], whole = ['ground_grass', 'ground_autumn', 'ground_winter', 'ground_dirt', 'roof'], all = sheets.length + whole.length, one = () => { $('loading').textContent = `Unpacking… ${++got}/${all}`; }
+const sheets = ['house', 'furniture', 'garden', 'village', 'nature', 'cottage', 'extras', 'harvest', ...Object.keys(ANIMALS)], whole = ['ground_grass', 'ground_autumn', 'ground_winter', 'ground_dirt', 'roof'], all = sheets.length + whole.length, one = () => { $('loading').textContent = `Unpacking… ${++got}/${all}`; }
 try { await Promise.all([loadSheets(sheets, one), loadPictures(whole, one)]); $('loading').hidden = true; } catch { $('loading').textContent = 'Couldn’t load the pictures. Check your connection and reload.'; throw new Error('sprites did not load'); }
 View.resize(); View.frameHome(); s = W.newWorld(); $('name').value = NAME; $('me').append(icon(`${ME}:idle0/0`, 150)); pickWho(); showTitle(); requestAnimationFrame(frame);
 // For tools/shot.mjs and poking about in the console.
-window.game = { ITEMS, stay: () => { follow = false; }, shop: byType('counter').id, get s() { return s; }, get m() { return m; }, get step() { return step; }, get minds() { return minds; }, View, Sim, W, L, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
+window.game = { ITEMS, C, showBook, showShop, showParty, showKitchen, stay: () => { follow = false; }, shop: byType('counter').id, get s() { return s; }, get m() { return m; }, get step() { return step; }, get minds() { return minds; }, View, Sim, W, L, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

@@ -2,8 +2,8 @@
 // houses in houses.js, everything that moves by itself in alive.js, and where we're looking from in camera.js.
 import { MAP, LOT, ITEMS, GOODS } from './catalog.js';
 import { sides, key, tilesOf, middle, stage, footprint, itemById, allItems, FACING } from './world.js';
-import { V, SHOPKEEPER, STREAM } from './village.js';
-import { canGive, seasonOf, raining, hourOf, dayOf } from './life.js';
+import { V, SHOPKEEPER, STREAM, DOORSTEPS } from './village.js';
+import { canGive, seasonOf, raining, hourOf, dayOf, festivalOn } from './life.js';
 import { cam, cw, ch, dpr, toView, viewToScreen, toScreen, toMap } from './camera.js';
 import { drawGround, covered, LONG } from './ground.js';
 import * as Air from './alive.js';
@@ -40,7 +40,7 @@ function gather(s, carry) {
     for (const p of [key(x, y), k === 'n' ? key(x + 1, y) : key(x, y + 1)]) posts.set(p, posts.get(p) || !low);
   }
   for (const [p, tall] of posts) { const [vx, vy] = toView(...p.split(',').map(Number)); out.push({ x: vx, y: vy, x0: vx - 0.06, x1: vx + 0.06, y0: vy - 0.06, y1: vy + 0.06, pic: tall ? 'post' : 'post_low' }); }
-  for (const it of allItems(s)) if (it !== carry && !ITEMS[it.type].flat && !away(it)) out.push(itemBox(it, it.type === 'mailbox' && s.mail ? 'mailbox_full' : it.type));
+  for (const it of allItems(s)) if (it !== carry && !ITEMS[it.type].flat && !away(it)) out.push(itemBox(it, it.type === 'mailbox' && s.mail ? 'mailbox_full' : it.type === 'picnic' && festivalOn(s) ? 'feast' : it.type));
   for (const [k, b] of Object.entries(s.beds)) if (b.crop) { const [x, y] = k.split(',').map(Number); out.push({ ...tileBox(x, y), pic: `${b.crop}/${stage(b)}`, bed: k, sway: 2.2 }); }
   for (const [x, y, type] of WOODS) out.push({ ...tileBox(x, y), pic: dressed(type), sway: SWAY[type] });
   for (const y of [16.94, 19.06]) { const [vx, vy] = toView(STREAM + 0.5, y), q = cam.rot % 2; out.push({ x: vx, y: vy, x0: vx - (q ? 0.05 : 0.7), x1: vx + (q ? 0.05 : 0.7), y0: vy - (q ? 0.7 : 0.05), y1: vy + (q ? 0.7 : 0.05), pic: `rail/${cam.rot}` }); }
@@ -84,7 +84,7 @@ let cache = { sig: '', list: [] };
 let changes = 0; export const changed = () => { changes++; };
 function standing(s, carry) {
   let ripeness = ''; for (const b of Object.values(s.beds)) if (b.crop) ripeness += stage(b);
-  const sig = `${changes}|${season}|${homes.map(h => h.id + (Homes.liftOf(h) ? 1 : 0))}|${cam.rot}|${cam.walls}|${carry?.id}|${ripeness}|${s.items.length}|${s.mail}`;
+  const sig = `${changes}|${season}|${homes.map(h => h.id + (Homes.liftOf(h) ? 1 : 0))}|${cam.rot}|${cam.walls}|${carry?.id}|${ripeness}|${s.items.length}|${s.mail}|${!!festivalOn(s)}`;
   if (sig !== cache.sig) cache = { sig, list: gather(s, carry) };
   return cache.list;
 }
@@ -104,7 +104,7 @@ let pointer = null;
 /** Is a point on the pointing finger or arrow, if there is one? */
 export const pointerHit = (px, py, r) => !!pointer && Math.hypot(px - pointer[0], py - pointer[1]) < r;
 export const pointerAt = () => pointer;
-const PLACES = [[23.5, 14.9, s => s.folk[0].name + '’s house'], [32.5, 14.9, () => 'Shop'], [7.5, 17, () => 'Post']];
+const PLACES = [...Object.entries(DOORSTEPS).map(([id, [x]]) => [x + 0.5, 14.9, s => { const f = s.folk.find(f => f.home === id); return f ? f.name + '’s house' : 'To let'; }]), [32.5, 14.9, () => 'Shop'], [7.5, 17, () => 'Post']];
 function label(x, y, text) {
   c.font = '600 13px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const w = c.measureText(text).width + 16;
   c.fillStyle = 'rgba(255,253,248,.92)'; c.beginPath(); c.roundRect(x - w / 2, y - 10, w, 20, 10); c.fill(); c.fillStyle = '#3a2f52'; c.fillText(text, x, y + 1);
@@ -148,13 +148,14 @@ export function render(s, m, minds, { plan = null, carry = null, grid = false, p
   }
   if (moving) footsteps(me, m, time);
   const drawFolk = i => after.get(i)?.sort((a, b) => a.x + a.y - b.x - b.y).forEach(b => Spr.draw(c, b.pic, ...viewToScreen(b.x, b.y, b.up), Z)), smoke = [], hour = hourOf(s), lit = now.dark * (hour > 22.6 || hour < 5.5 ? 0.35 : 1);
+  const empty = h => h.id in DOORSTEPS && !s.folk.some(f => f.home === h.id);      // no lights and no smoke till somebody lives there
   drawFolk(-1);
   list.forEach((b, i) => {
     const p = viewToScreen(b.x, b.y);
     // Anything tall in front of her goes thin, so she can never be lost behind it.
     const tall = b.house || b.sway < 2, over = tall && i > her.after && (b.house ? Homes.overHouse(b.house, b.part, ...herAt) : Math.abs(p[0] - herAt[0]) < 130 * Z && Spr.hit(b.pic, ...p, Z, ...herAt)), id = b.house ? b.house.id + b.part : b.item?.id ?? `${b.x},${b.y}`, was = thin.get(id) ?? 1;
     const see = tall ? was + ((over ? 0.38 : 1) - was) * Math.min(1, dt * 7) : 1; if (tall) { if (see > 0.99) thin.delete(id); else thin.set(id, see); }
-    if (b.house) { if (on(p, 900 * Z)) { const q = Homes.drawHouse(c, b.house, b.part, season, { alpha: see > 0.99 ? 1 : see, lit }); if (q.smoke) smoke.push(q.smoke); } }
+    if (b.house) { if (on(p, 900 * Z)) { const q = Homes.drawHouse(c, b.house, b.part, season, { alpha: see > 0.99 ? 1 : see, lit: empty(b.house) ? 0 : lit }); if (q.smoke && !empty(b.house)) smoke.push(q.smoke); } }
     else if (on(p)) {
       c.globalAlpha = see > 0.99 ? 1 : see; let lean = b.sway && !grid ? Air.breeze(b.x, b.y, time, b.sway) : 0;
       const d = b.sway ? Math.hypot(b.x - her.x, b.y - her.y) : 9; if (lean && moving && d < 1.05) { lean += Math.sin(time * 26) * 0.03 * Math.min(2, b.sway); if (d < 1 && Math.random() < dt * 5) Air.rustle(...(b.item ? [b.item.x + 0.5, b.item.y + 0.5] : [me[0] + 0.5, me[1] + 0.5]), 0.9, LEAVES[season]); }
@@ -176,7 +177,7 @@ export function render(s, m, minds, { plan = null, carry = null, grid = false, p
   // what each bed wants: water, or picking
   for (const [k, b] of Object.entries(s.beds)) {
     const done = b.crop && stage(b) === 2, [x, y] = k.split(',').map(Number), coming = jobs.some(j => j.kind === 'garden' && j.x === x && j.y === y);
-    if (coming || done || (b.crop && b.wet <= 0)) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35 }[b.crop] && stage(b) ? 1.35 : 0.7), coming ? '🐾' : done ? '🧺' : '💧', time + x);
+    if (coming || done || (b.crop && b.wet <= 0)) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35, tulip: 1.2 }[b.crop] && stage(b) ? 1.35 : 0.7), coming ? '🐾' : done ? '🧺' : '💧', time + x);
   }
   if (!grid) { for (const [x, y, name] of PLACES) { const p = at(x, y); if (!folk.some(b => b.name && Math.abs(viewToScreen(b.x, b.y)[0] - p[0]) < 90 && Math.abs(viewToScreen(b.x, b.y)[1] + 16 - p[1]) < 22)) label(...p, name(s)); } for (const b of folk) if (b.name) { const p = viewToScreen(b.x, b.y); label(p[0], p[1] + 16, b.name); } }
   pointer = null;
@@ -271,7 +272,10 @@ export function pick(s, px, py, want) {
 export function pickItem(s, px, py, useful = false) {
   const b = pick(s, px, py, b => b.item && (!useful || ITEMS[b.item.type].uses || ITEMS[b.item.type].opens)); if (b) return b.item;
   // Rugs, and the big pond, whose water is part of the painted ground, go by the tile that was touched.
-  const [x, y] = toMap(px, py).map(Math.floor); return allItems(s).find(it => (ITEMS[it.type].flat || it.type === 'bigpond') && tilesOf(it).some(t => t[0] === x && t[1] === y)) ?? null;
+  const [x, y] = toMap(px, py).map(Math.floor); const on = it => tilesOf(it).some(t => t[0] === x && t[1] === y);
+  // A tap that slips between the legs of a table still means the table.
+  if (useful) { const it = allItems(s).find(it => (ITEMS[it.type].uses || ITEMS[it.type].opens) && on(it)); if (it) return it; }
+  return allItems(s).find(it => (ITEMS[it.type].flat || it.type === 'bigpond') && tilesOf(it).some(t => t[0] === x && t[1] === y)) ?? null;
 }
 /** Is a point on the picture of a thing that's being placed? */
 export const onThing = (it, px, py) => Spr.hit(picOf(it.type, it.turn), ...middleScreen(it), cam.zoom, px, py);

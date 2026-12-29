@@ -10,7 +10,10 @@ No ads, no tracking, no accounts, nothing to install.
 - **Garden:** tap a veg bed to plant. 💧 means thirsty (nothing grows in dry soil), 🧺 means ripe. More beds are in Build.
 - **Finds:** shells, feathers, mushrooms and other little things turn up round the village overnight.
 - **Seasons:** spring, summer, autumn and winter, a week of village days each. Some days it rains, which waters the garden.
-- **Neighbour:** tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present.
+- **Bigger cottage:** the shop knows some builders. Pay for a room and it's there in the morning: six to save up for.
+- **Pond, kitchen and festivals:** dip a net and see who says hello, cook what you grow, and join the party by the pond on the fifth day of each season.
+- **Village book:** everything there is to find, grow, meet and cook, with a present for each full page.
+- **Neighbours:** one next door, and two more who move in later. Tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present, and some bring a recipe.
 - **Shop:** sell what's in your bag and buy furniture. The stock changes every day. Anything can be sold back for what it cost.
 - **Decorate:** put out what you've bought or been given: drag it into place, then tap Put here; tap a thing at home to move it or put it away.
 - **Build:** drag out a room, draw walls and paths, tap a wall to add a doorway or window. Rubbing out gives the money back, ↩ undoes, ↺ ↻ turn the view and 🧱 is for the walls.
