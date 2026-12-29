@@ -40,7 +40,7 @@ always finish with a full one. A whole animal takes a few minutes. Parts that me
 - `npm run shot` (after `npm install`): plays with real touches on a phone-sized hidden Chrome and leaves pictures in `shots/`. **Look at them.**
 - When the list of files changes, update `FILES` and bump `CACHE` in `sw.js`.
 - If the shape of the save changes, keep old saves loading (`load` in `world.js`): someone's home is in there.
-- After a touch, browsers send a click to whatever is now under the finger. The canvas cancels `touchend` so a menu that has just opened isn't clicked by it.
+- After a touch, browsers send a click to whatever is now under the finger. The canvas cancels its touches so a menu that has just opened isn't clicked by them, and the first button pressed after a drag isn't lost.
 - Everything the note asks for needs its steps in `note` (`goals.js`): a new player should never have to guess what to tap. It always has a suggestion.
 - Check new things by tapping them where they're drawn, not only through the note: a tap that is dealt with must stop there (`useThing` returns true), or it goes on to mean "walk here" and cancels itself.
 - Phones only let sound start inside a tap: `unlock()` runs on every one.

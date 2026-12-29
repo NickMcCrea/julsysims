@@ -162,7 +162,7 @@ export function render(s, m, minds, { plan = null, carry = null, grid = false, p
   const drawFolk = i => after.get(i)?.sort((a, b) => a.x + a.y - b.x - b.y).forEach(b => Spr.draw(c, b.pic, ...viewToScreen(b.x, b.y, b.up), Z));
   drawFolk(-1);
   list.forEach((b, i) => { const p = viewToScreen(b.x, b.y); if (on(p)) Spr.draw(c, b.pic, ...p, Z); drawFolk(i); });
-  if (plan?.item) { const p = middleScreen(plan.item); c.globalAlpha = plan.ok ? 0.85 : 0.45; Spr.draw(c, picOf(plan.item.type, plan.item.turn), ...p, Z); c.globalAlpha = 1; }
+  if (plan?.item) { const p = middleScreen(plan.item); c.globalAlpha = plan.ok ? 0.85 : 0.45; Spr.draw(c, picOf(plan.item.type, plan.item.turn), ...p, Z); c.globalAlpha = 1; label(p[0], p[1] + 30 * Z + 14, plan.ok ? plan.where : plan.why); }
 
   if (!grid) daylight(s);
   // what each bed wants: water, or picking
@@ -255,6 +255,8 @@ export function pickItem(s, px, py) {
   const b = pick(s, px, py, b => b.item); if (b) return b.item;
   const [x, y] = toMap(px, py).map(Math.floor); return s.items.find(it => ITEMS[it.type].flat && tilesOf(it).some(t => t[0] === x && t[1] === y)) ?? null;
 }
+/** Is a point on the picture of a thing that's being placed? */
+export const onThing = (it, px, py) => Spr.hit(picOf(it.type, it.turn), ...middleScreen(it), cam.zoom, px, py);
 /** Who is under a finger: 'her', 'shop', a neighbour's kind, or null. */
 export function whoAt(s, m, minds, px, py, time) {
   const b = everyone(s, m, minds, time).reverse().find(b => Spr.hit(b.pic, ...viewToScreen(b.x, b.y, b.up), cam.zoom, px, py)); return b ? b.who ?? 'her' : null;

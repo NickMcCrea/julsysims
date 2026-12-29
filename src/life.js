@@ -1,5 +1,5 @@
 // Village life: days, letters, things to find, the shop's stock, the neighbour, friendship and favours. No drawing in here.
-import { ITEMS, FINDS, GOODS, CROPS, MAP } from './catalog.js';
+import { ITEMS, HOME, FINDS, GOODS, CROPS, MAP } from './catalog.js';
 import { V, HOUSE, STROLLS } from './village.js';
 import { key, onLot, blocked, carry, keepInStore } from './world.js';
 
@@ -38,8 +38,13 @@ function scatter(s, rnd = Math.random) {
 export function pickUp(s, k) { const f = s.finds[k]; if (!f) return null; delete s.finds[k]; carry(s, f); const first = !s.seen[f]; s.seen[f] = (s.seen[f] ?? 0) + 1; return { find: f, first }; }
 
 // ---------- the shop ----------
+/** What her cottage hasn't got yet, best first. */
+export const wanted = s => HOME.filter(t => !s.store[t] && !s.items.some(i => i.type === t));
+/** The next of those that the shop has today. */
+export const nextBuy = s => wanted(s).find(t => s.stock.includes(t));
 function restock(s, rnd = Math.random) {
-  const all = Object.keys(ITEMS).filter(t => !ITEMS[t].fixed), out = []; while (out.length < 6) { const t = pickOne(all, rnd); if (!out.includes(t)) out.push(t); }
+  // Always a few things the cottage could do with, then whatever Marmalade fancies.
+  const all = Object.keys(ITEMS).filter(t => !ITEMS[t].fixed), out = wanted(s).slice(0, 3); while (out.length < 6) { const t = pickOne(all, rnd); if (!out.includes(t)) out.push(t); }
   s.stock = out;
 }
 export function buy(s, type) { if (s.coins < ITEMS[type].price) return false; s.coins -= ITEMS[type].price; keepInStore(s, type); s.did.shop = 1; return true; }
@@ -100,7 +105,7 @@ export function chat(s, f, rnd = Math.random) {
 // ---------- letters ----------
 // gift: { item }, { coins } or { good, n }.
 export const LETTERS = {
-  welcome:  { from: 'Marmalade, at the shop', say: 'Welcome to the village! I hope the cottage is cosy. Here’s a lantern, so you can always find your way home. Come and see the shop: there’s something new every day.', gift: { item: 'lantern' } },
+  welcome:  { from: 'Marmalade, at the shop', say: 'Welcome to the village! The cottage is a bit bare, I’m afraid, so here’s a lamp to start you off. Come and see me at the shop when you want a few more things.', gift: { item: 'lamp' } },
   jam:      { from: 'Clover, next door', say: 'I made too much jam. I also made too much toast. Here are some coins, because the jam’s gone now.', gift: { coins: 20 } },
   seeds:    { from: 'The Village Garden Club', say: 'We’ve been admiring your garden over the fence. We hope that’s all right. Please have some strawberries.', gift: { good: 'strawberry', n: 4 }, when: s => s.day > 2 },
   mum:      { from: 'Mum', say: 'Are you eating properly? Are you warm? I’ve sent a chair. Sit on it. All my love.', gift: { item: 'chair' }, when: s => s.day > 1 },

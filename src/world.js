@@ -20,14 +20,12 @@ export function newWorld(kind = 'westie', name = 'Biscuit') {
     v: 2, coins: 100, mins: 8 * 60, nextId: 1, animal: { kind, name, x: 6, y: 12 },
     floors: {}, edges: {}, items: [], beds: {}, basket: {}, store: {},
   };
-  // The starter cottage: one big room, a bathroom in the corner, and a patch of garden.
+  // The starter cottage: one big bare room with a bed in it, hers to fill, and a patch of garden.
   const free = { ...s, coins: 1e6 };
-  buildRoom(free, 3, 3, 9, 7, 'wood'); buildRoom(free, 3, 3, 5, 4, 'tile');
-  putEdge(free, '6,8,n', 'door'); putEdge(free, '5,5,n', 'door');
+  buildRoom(free, 3, 3, 9, 7, 'wood');
+  putEdge(free, '6,8,n', 'door');
   for (const e of ['8,3,n', '3,6,w', '4,8,n', '8,8,n', '10,4,w', '10,6,w']) putEdge(free, e, 'window');
-  for (const [t, x, y, turn] of [['loo', 3, 4, 1], ['bath', 3, 3, 0], ['bed', 9, 3, 0], ['fridge', 6, 3, 0], ['lamp', 8, 3, 0],
-    ['bookshelf', 3, 5, 1], ['rug', 6, 5, 0], ['toybox', 3, 7, 1], ['plant', 9, 7, 0],
-    ['appletree', 1, 2, 0], ['pine', 14, 1, 0], ['bush', 2, 9, 0], ['flowers', 5, 9, 0], ['flowers', 8, 9, 0]]) {
+  for (const [t, x, y, turn] of [['bed', 9, 3, 0], ['appletree', 1, 2, 0], ['pine', 14, 1, 0], ['bush', 2, 9, 0], ['flowers', 5, 9, 0], ['flowers', 8, 9, 0]]) {
     if (cantPlace(free, t, x, y, turn)) throw new Error('starter ' + t); free.items.push({ id: free.nextId++, type: t, x, y, turn });
   }
   for (let y = 8; y < 16; y++) free.floors[key(6, y)] = 'path';
@@ -51,6 +49,22 @@ export const blocked = (s, x, y) => !onMap(x, y) || fixed.has(key(x, y)) || (onL
 
 /** Things she owns but hasn't put out. */
 export function keepInStore(s, type, n = 1) { s.store[type] = (s.store[type] ?? 0) + n; if (s.store[type] <= 0) delete s.store[type]; }
+/** Is a tile inside a house of hers? */
+export const indoors = (s, x, y) => { const f = s.floors[key(x, y)]; return !!f && !FLOORS[f].outdoor; };
+/** Where a thing goes if it is dropped at a point on the map: its lowest corner. Near a wall it goes to the inside, and things for the house try harder. */
+export function settle(s, type, turn, [px, py], moving = null) {
+  const [mx, my] = middle(footprint(type, 0, 0, turn)), at = [Math.round(px - mx - 0.5), Math.round(py - my - 0.5)], inside = (x, y) => footprint(type, x, y, turn).every(t => indoors(s, ...t));
+  if (inside(...at)) return at;
+  let best = null, reach = ITEMS[type].outdoor ? 0.85 : 1.8;
+  for (let y = at[1] - 2; y <= at[1] + 2; y++) for (let x = at[0] - 2; x <= at[0] + 2; x++) { const d = Math.hypot(x + mx + 0.5 - px, y + my + 0.5 - py); if (d < reach && inside(x, y) && !cantPlace(s, type, x, y, turn, moving)) { best = [x, y]; reach = d; } }
+  return best ?? at;
+}
+/** A good free spot to start a thing off: in the middle of the house, or on the grass for garden things. */
+export function freeSpot(s, type, turn = 0) {
+  const out = ITEMS[type].outdoor, inn = Object.keys(s.floors).map(k => k.split(',').map(Number)).filter(t => indoors(s, ...t)), c = out ? [4, 11] : inn.length ? middle(inn) : [7, 9]; let best = null;
+  for (let y = 0; y < LOT.h; y++) for (let x = 0; x < LOT.w; x++) { if (cantPlace(s, type, x, y, turn)) continue; const ts = footprint(type, x, y, turn), wrong = ts.some(t => out ? s.floors[key(...t)] : !indoors(s, ...t)), m = middle(ts), d = Math.hypot(m[0] - c[0], m[1] - c[1]) + (wrong ? 99 : 0); if (!best || d < best[1]) best = [m.map(v => v + 0.5), d]; }
+  return best?.[0] ?? null;
+}
 /** Why a thing can't go there, or null if it can. */
 export function cantPlace(s, type, x, y, turn, moving = null) {
   const tiles = footprint(type, x, y, turn), flat = !!ITEMS[type].flat;

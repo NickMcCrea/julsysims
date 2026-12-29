@@ -11,7 +11,7 @@ No ads, no tracking, no accounts, nothing to install.
 - **Finds:** shells, feathers, mushrooms and other little things turn up round the village overnight.
 - **Neighbour:** tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present.
 - **Shop:** sell what's in your bag and buy furniture. The stock changes every day. Anything can be sold back for what it cost.
-- **Decorate:** put out what you've bought or been given; tap a thing at home to move it or put it away.
+- **Decorate:** put out what you've bought or been given: drag it into place, then tap Put here; tap a thing at home to move it or put it away.
 - **Build:** drag out a room, draw walls and paths, tap a wall to add a doorway or window. Rubbing out gives the money back, ↩ undoes, ↺ ↻ turn the view and 🧱 is for the walls.
 - **A new day** comes from sleeping in your bed, or by itself the next real day: new stock, new finds, perhaps a letter.
 

@@ -21,7 +21,7 @@ const USE = {
 };
 for (const k in USE) USE[k].id = k;
 
-// fixed: part of the village, never sold. opens: what happens on reaching it.
+// outdoor: belongs in the garden, though it can go anywhere. fixed: part of the village, never sold. opens: what happens on reaching it.
 export const ITEMS = {
   bed:       { name: 'Cosy bed',     price: 120, w: 1, d: 2, uses: [USE.sleep] },
   fridge:    { name: 'Fridge',       price: 100, w: 1, d: 1, uses: [USE.snack] },
@@ -37,19 +37,22 @@ export const ITEMS = {
   lamp:      { name: 'Lamp',         price: 30,  w: 1, d: 1, glow: 1.14 },
   plant:     { name: 'House plant',  price: 20,  w: 1, d: 1 },
   rug:       { name: 'Round rug',    price: 35,  w: 2, d: 2, flat: true, faces: 0 },
-  bench:     { name: 'Garden bench', price: 60,  w: 2, d: 1, uses: [USE.sit] },
-  lantern:   { name: 'Lantern',      price: 45,  w: 1, d: 1, faces: 1, glow: 1.36 },
-  appletree: { name: 'Apple tree',   price: 60,  w: 1, d: 1, faces: 1 },
-  pine:      { name: 'Pine tree',    price: 50,  w: 1, d: 1, faces: 1 },
-  bush:      { name: 'Rose bush',    price: 25,  w: 1, d: 1, faces: 1, uses: [USE.sniff] },
-  flowers:   { name: 'Flowers',      price: 12,  w: 1, d: 1, faces: 1, uses: [USE.sniff] },
-  pond:      { name: 'Little pond',  price: 80,  w: 1, d: 1, faces: 1, uses: [USE.splash] },
+  bench:     { name: 'Garden bench', price: 60,  w: 2, d: 1, outdoor: true, uses: [USE.sit] },
+  lantern:   { name: 'Lantern',      price: 45,  w: 1, d: 1, outdoor: true, faces: 1, glow: 1.36 },
+  appletree: { name: 'Apple tree',   price: 60,  w: 1, d: 1, outdoor: true, faces: 1 },
+  pine:      { name: 'Pine tree',    price: 50,  w: 1, d: 1, outdoor: true, faces: 1 },
+  bush:      { name: 'Rose bush',    price: 25,  w: 1, d: 1, outdoor: true, faces: 1, uses: [USE.sniff] },
+  flowers:   { name: 'Flowers',      price: 12,  w: 1, d: 1, outdoor: true, faces: 1, uses: [USE.sniff] },
+  pond:      { name: 'Little pond',  price: 80,  w: 1, d: 1, outdoor: true, faces: 1, uses: [USE.splash] },
   mailbox:   { name: 'Letterbox',    fixed: true, w: 1, d: 1, opens: 'mail' },
   counter:   { name: 'Shop',         fixed: true, w: 2, d: 1, opens: 'shop' },
   shopshelf: { name: 'Shelf',        fixed: true, w: 1, d: 1, opens: 'shop' },
   shopsign:  { name: 'Shop sign',    fixed: true, w: 1, d: 1 },
   bigpond:   { name: 'Village pond', fixed: true, w: 3, d: 2, uses: [USE.splash] },
 };
+
+// What a cottage wants, in the order to suggest it.
+export const HOME = ['rug', 'table', 'chair', 'toybox', 'plant', 'bookshelf', 'fridge', 'stove', 'loo', 'bath', 'sofa', 'tv'];
 
 // hours: game hours of damp soil from seed to ripe. gives: how many you pick. inedible: never used in a feast.
 export const CROPS = {

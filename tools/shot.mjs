@@ -40,9 +40,9 @@ try {
   const a = await at(12.5, 9.5), b = await at(14.5, 11.5); await touch('touchStart', [a]); await touch('touchMove', [b]); await shot('5-build'); await touch('touchEnd', []); await wait(150);
   check(await g(() => Object.keys(game.s.edges).length) === n0 + 12 && await g(() => game.s.floors['13,10']) === 'carpet', 'dragging builds a 3 by 3 room');
   await thing('Doorway'); await tap(13.5, 9); check(await g(() => game.s.edges['13,9,n']) === 'door', 'a tap puts a doorway in a wall');
-  await g(() => { game.s.store.tv = 1; }); await tab('decor'); await thing('Telly'); check(await page.isVisible('#turn'), 'you can turn a thing before placing it');
-  await tap(13.5, 10.5); check(await page.isVisible('#put') && !await g(() => game.s.items.some(i => i.type === 'tv')), 'the first touch only shows where it would go'); await shot('6-preview'); await tap(13.5, 10.5);
-  check(await g(() => game.s.items.some(i => i.type === 'tv') && !game.s.store.tv), 'the second puts it down'); await page.tap('#undo'); check(await g(() => game.s.store.tv === 1), 'undo takes it back');
+  await g(() => { game.s.store.tv = 1; }); await tab('decor'); await shot('6-decor'); await thing('Telly'); await wait(150); await shot('6-offered'); check(await page.isVisible('#turn'), 'you can turn a thing before placing it');
+  await tap(13.5, 10.5); check(await page.isVisible('#put') && !await g(() => game.s.items.some(i => i.type === 'tv')), 'touching only shows where it would go'); await shot('6-preview'); await wait(100); { const p = await at(13.5, 10.5), q = await at(5.5, 8.4); await drag(p, q); } await shot('6-dragged'); await page.tap('#put'); await wait(150);
+  check(await g(() => { const t = game.s.items.find(i => i.type === 'tv'); return !!t && !game.s.store.tv && game.W.indoors(game.s, t.x, t.y) && t.y === 7; }), 'dragging it just past the wall keeps it inside, and Put here puts it down'); await page.tap('#undo'); check(await g(() => game.s.store.tv === 1), 'undo takes it back');
   await tab('bag'); await shot('7-bag');
 
   // out into the village
@@ -84,7 +84,7 @@ try {
   const later = []; for (const end = Date.now() + 90000; Date.now() < end;) {
     const now = await g(() => ({ text: game.step?.text, say: game.step?.say ?? '', at: !!game.step?.at, day: game.s.day })); if (now.day >= 4) break;
     if (now.text && later.at(-1) !== now.text) { later.push(now.text); if (later.length < 9) await shot(`14-later${later.length}`); }
-    if (await card()) { const give = await page.$('#card > button.big:has-text("Give"), #card > button.big:has-text("Sell")'); if (give) await give.tap(); else await page.tap('#card > button:last-child'); }
+    if (await card()) { const give = await page.$('#card > button.big:has-text("Give"), #card > button.big:has-text("Sell"), #card.shop .wanted .card:not([disabled])'); if (give) await give.tap(); else await page.tap('#card > button:last-child'); }
     else if (/Choose what to grow/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/spot where/.test(now.say)) await tap(4 + Math.random() * 13, 4 + Math.random() * 10); else if (now.at) await page.tap('#wish');
     await wait(400);
   }

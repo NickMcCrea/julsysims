@@ -69,12 +69,13 @@ function showGive(f, goods) {
 function tile(pic, name, small, fn, off = false) { const b = btn('', fn, 'card'); b.append(icon(pic, 60), el('span', '', name), el('small', '', small)); b.disabled = off; return b; }
 function showShop(say = null) {
   s.did.shop = 1; const top = $('help').scrollTop, open = cardOpen(), worth = L.spareWorth(s), kept = s.folk.find(f => f.favour && s.basket[f.favour.want]), stock = el('div', 'goods'), back = el('div', 'goods');
-  for (const t of s.stock) stock.append(tile(picture(t), ITEMS[t].name, `🪙 ${ITEMS[t].price}`, () => { if (!L.buy(s, t)) return no('Not enough coins yet'); Snd.sfx('coins'); showShop(`${ITEMS[t].name}! Good choice. It’s in Decorate when you get home.`); }, s.coins < ITEMS[t].price));
+  const need = L.wanted(s), good = el('div', 'goods wanted');
+  for (const t of [...s.stock].sort((a, b) => (need.indexOf(a) + 99) % 99 - (need.indexOf(b) + 99) % 99)) (need.includes(t) ? good : stock).append(tile(picture(t), ITEMS[t].name, `🪙 ${ITEMS[t].price}`, () => { if (!L.buy(s, t)) return no('Not enough coins yet'); Snd.sfx('coins'); showShop(`${ITEMS[t].name}! Good choice. It’s in Decorate when you get home.`); }, s.coins < ITEMS[t].price));
   for (const t in s.store) back.append(tile(picture(t), ITEMS[t].name + (s.store[t] > 1 ? ` × ${s.store[t]}` : ''), `🪙 ${ITEMS[t].price}`, () => { L.sellBack(s, t); Snd.sfx('coins'); showShop('I’ll find it a good home.'); }));
-  const parts = [face(SHOPKEEPER.kind, SHOPKEEPER.name, `<small>You have 🪙 ${s.coins}</small>`), el('p', 'say', say ?? 'Welcome in! It’s all different again tomorrow.')];
+  const parts = [face(SHOPKEEPER.kind, SHOPKEEPER.name, `<small>You have 🪙 ${s.coins}</small>`), el('p', 'say', say ?? 'Welcome in! Take your time. There’ll be something different tomorrow.')];
   if (worth) parts.push(btn(`Sell what’s in your bag 🪙 ${worth}`, () => { const c = L.sellGoods(s); Snd.sfx('coins'); showShop(`Lovely stuff. That’s 🪙 ${c} for you.`); }));
   if (kept) parts.push(el('p', 'end', `(We’ll keep back the ${GOODS[kept.favour.want].icon} ${safe(kept.name)} asked for.)`));
-  parts.push(el('h3', '', 'In today'), stock); if (Object.keys(s.store).length) parts.push(el('h3', '', 'Sell back, for what it cost'), back);
+  if (good.children.length) parts.push(el('h3', '', '🏠 Your cottage could do with'), good); if (stock.children.length) parts.push(el('h3', '', 'Also in today'), stock); if (Object.keys(s.store).length) parts.push(el('h3', '', 'Sell back, for what it cost'), back);
   openCard('shop', ...parts, btn('Bye for now', closeCard, 'plain')); if (open) $('help').scrollTop = top;
 }
 const hideMenu = () => { $('menu').hidden = true; };
@@ -85,7 +86,9 @@ const putDown = () => { tool = carry = drag = hover = ghost = null; };
 /** Do something to the house, remembering how it was so it can be undone. */
 function change(fn) { const was = W.save(s), out = fn(); if (W.save(s) !== was) undo = was; $('undo').hidden = !undo; View.changed(); return out; }
 function setMode(k) { if (building() !== (k === 'build' || k === 'decor') && k !== 'live' && k !== 'bag') View.lookHome(); follow = k === 'live' || k === 'bag'; mode = k; putDown(); if (!building()) undo = null; $('undo').hidden = !undo; $('look').hidden = !building(); hideMenu(); for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.m === k); fillTray(); }
-function choose(t) { tool = tool && JSON.stringify(tool) === JSON.stringify(t) ? null : t; carry = hover = ghost = null; Snd.sfx('tap'); fillTray(); }
+function choose(t) { tool = tool && JSON.stringify(tool) === JSON.stringify(t) ? null : t; carry = hover = ghost = null; if (tool?.k === 'item') { turn = 0; offer(tool.type); } Snd.sfx('tap'); fillTray(); }
+/** Start a thing off somewhere sensible, in view, ready to be dragged. */
+function offer(type) { ghost = W.freeSpot(s, type, turn); if (!ghost) return; const [x, y] = View.toScreen(...ghost); if (x < 50 || x > innerWidth - 70 || y < 170 || y > innerHeight - 270) View.lookAt(...ghost); }
 function card(pic, name, price, t, cls = '', n = 0) {
   const b = el('button', 'card ' + cls); b.append(has(pic) ? icon(pic, 56) : el('i', '', pic), el('span', '', name), el('small', '', price === null ? n ? '× ' + n : '&nbsp;' : `🪙 ${price}${t.f ? ' a tile' : ''}`));
   b.classList.toggle('on', !!tool && JSON.stringify(tool) === JSON.stringify(t)); b.onclick = () => choose(t); return b;
@@ -98,7 +101,7 @@ function fillTray() {
   }
   if (mode === 'decor') {
     for (const k in s.store) t.append(card(ITEMS[k].faces === 0 ? k : k + '/0', ITEMS[k].name, null, { k: 'item', type: k }, '', s.store[k]));
-    if (!t.children.length) t.append(el('p', 'none', 'Nothing waiting to go out. There’s always something new at the shop.'));
+    if (!t.children.length) t.append(el('p', 'none', L.nextBuy(s) ? `Nothing waiting to go out. The shop has a ${ITEMS[L.nextBuy(s)].name.toLowerCase()} today.` : 'Nothing waiting to go out. There’s always something new at the shop.'));
   }
   if (mode === 'bag') {
     for (const g in s.basket) { const b = tile(goodPic(g), GOODS[g].name, '× ' + s.basket[g], () => toast(g in FINDS ? FINDS[g].about : `Worth ${CROPS[g].sells} each at the shop`)); t.append(b); }
@@ -108,8 +111,8 @@ function fillTray() {
 }
 function hint() {
   const k = carry ? 'carry' : tool?.k ?? mode, thing = carry || tool?.k === 'item';
-  $('turn').hidden = !thing; $('put').hidden = !(thing && ghost); $('drop').hidden = !(tool || carry); $('hint').hidden = !!(thing && ghost);
-  $('hint').textContent = { live: '', build: 'Pick something to build', decor: Object.keys(s.store).length ? 'Pick something, or tap a thing at home' : 'Tap a thing at home to move it', bag: '', room: 'Drag out a room, walls and all', floor: 'Drag to lay the path', edge: tool?.e === 'wall' ? 'Drag to draw a wall' : 'Tap a wall', rub: 'Tap what to take away', item: 'Tap where it should go', carry: 'Tap where it should go', dig: 'Tap some grass in your garden' }[k] ?? '';
+  $('turn').hidden = !thing; $('put').hidden = !(thing && ghost); $('drop').hidden = !(tool || carry); $('hint').hidden = false;
+  $('hint').textContent = { live: '', build: 'Pick something to build', decor: Object.keys(s.store).length ? 'Pick something, or tap a thing at home' : 'Tap a thing at home to move it', bag: '', room: 'Drag out a room, walls and all', floor: 'Drag to lay the path', edge: tool?.e === 'wall' ? 'Drag to draw a wall' : 'Tap a wall', rub: 'Tap what to take away', item: 'Drag it where you like', carry: 'Drag it where you like', dig: 'Tap some grass in your garden' }[k] ?? '';
 }
 let shown = '';
 function syncTop() {
@@ -165,10 +168,10 @@ function tap(px, py, touch = false) {
   }
   if (tool?.k === 'dig') { const why = change(() => W.digBed(s, x, y)); if (why) return no(why); return Snd.sfx('dig'); }
   if (carry || tool?.k === 'item') {
-    // A finger hides what's under it, so a touch first shows the thing there; tapping it again (or the tick) puts it down.
-    const type = carry?.type ?? tool.type, p = View.toMap(px, py), again = ghost && W.footprint(type, ...corner(type, turn, ghost), turn).some(t => t[0] === x && t[1] === y);
-    if (touch && !again) { ghost = p; Snd.sfx('tap'); return hint(); }
-    return putThing(touch ? ghost : p);
+    // Touching only ever moves it. Put here is the one way to put it down, so nothing lands by accident.
+    const type = carry?.type ?? tool.type, p = View.toMap(px, py);
+    if (touch) { ghost = p; Snd.sfx('tap'); return hint(); }
+    return putThing(p);
   }
   if (mode === 'decor') {
     const it = View.pickItem(s, px, py); if (!it || !s.items.includes(it)) return;
@@ -190,12 +193,10 @@ function tapBed(k, px, py, crop = null) {
 }
 const stopUsing = it => { if (m.doing?.job.id === it.id) Sim.finish(m); };
 function putThing(p) {
-  const type = carry?.type ?? tool.type, [x, y] = corner(type, turn, p), why = W.cantPlace(s, type, x, y, turn, carry); if (why) return no(why);
-  if (carry) { change(() => Object.assign(carry, { x, y, turn })); carry = null; } else { change(() => W.place(s, type, x, y, turn)); s.did.decor = 1; if (!s.store[type]) tool = null; }
+  const type = carry?.type ?? tool.type, [x, y] = W.settle(s, type, turn, p, carry), why = W.cantPlace(s, type, x, y, turn, carry); if (why) return no(why);
+  if (carry) { change(() => Object.assign(carry, { x, y, turn })); carry = null; } else { change(() => W.place(s, type, x, y, turn)); s.did.decor = 1; tool = null; }
   ghost = null; Snd.sfx('put'); View.changed(); fillTray();
 }
-/** The lowest corner of a thing whose middle is at a point on the map. */
-function corner(type, t, [x, y]) { const ts = W.footprint(type, 0, 0, t), [mx, my] = W.middle(ts); return [Math.round(x - mx - 0.5), Math.round(y - my - 0.5)]; }
 
 // ---------- drags: rooms, walls and paths are drawn, anything else moves the view ----------
 const draws = () => mode === 'build' && (tool?.k === 'room' || tool?.k === 'floor' || (tool?.k === 'edge' && tool.e === 'wall'));
@@ -219,23 +220,25 @@ function endDrag() {
   else change(() => W.eachTile(...p.rect, (x, y) => W.putFloor(s, x, y, tool.f)));
   Snd.sfx('put');
 }
-const fingers = new Map(); let pinch = null, moved = false;
+const fingers = new Map(); let pinch = null, moved = false, held = null;       // held: the thing being placed is under the finger, this far from it
 canvas.addEventListener('pointerdown', e => {
   Snd.unlock(); if (!playing) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, b: e.button });
-  if (fingers.size === 1) { moved = false; if (draws() && e.button === 0) { const p = View.toMap(e.clientX, e.clientY); drag = { from: p, to: p }; } }
-  else { drag = null; moved = true; pinch = null; hint(); }
+  if (fingers.size === 1) { moved = false; held = null; if (ghost && e.pointerType !== 'mouse' && (carry || tool?.k === 'item')) { const [gx, gy] = View.toScreen(...ghost); if (Math.abs(e.clientX - gx) < 52 && e.clientY > gy - 80 && e.clientY < gy + 42) held = [gx - e.clientX, gy - e.clientY]; } if (draws() && e.button === 0) { const p = View.toMap(e.clientX, e.clientY); drag = { from: p, to: p }; } }
+  else { drag = held = null; moved = true; pinch = null; hint(); }
 });
 canvas.addEventListener('pointermove', e => {
   hover = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null; const f = fingers.get(e.pointerId); if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
   if (Math.hypot(f.x - f.x0, f.y - f.y0) > 8) { moved = true; hideMenu(); }
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (pinch) { View.zoomAt(d / pinch.d, mx, my); View.pan(mx - pinch.mx, my - pinch.my); } pinch = { d, mx, my }; }
+  else if (held) { if (moved) ghost = View.toMap(e.clientX + held[0], e.clientY + held[1]); }
   else if (drag) drag.to = View.toMap(e.clientX, e.clientY); else if (moved && fingers.size === 1) { follow = false; View.pan(dx, dy); }
 });
-const lift = e => { Snd.unlock(); const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); pinch = null; if (e.type === 'pointercancel') { drag = null; return; } if (drag) endDrag(); else if (!moved && !fingers.size) tap(e.clientX, e.clientY, e.pointerType !== 'mouse'); };
+const lift = e => { Snd.unlock(); const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); pinch = null; if (e.type === 'pointercancel') { drag = null; return; } if (drag) endDrag(); else if (held) { held = null; if (!moved && !View.onThing(plan().item, e.clientX, e.clientY)) ghost = View.toMap(e.clientX, e.clientY); Snd.sfx('tap'); hint(); } else if (!moved && !fingers.size) tap(e.clientX, e.clientY, e.pointerType !== 'mouse'); };
 // After a touch the browser sends a mouse click to whatever is now under the finger. If a menu has just opened there it would
-// choose from it, so say we've dealt with the touch.
-canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+// choose from it, so say we've dealt with the touch. From the start of it, too: or a drag counts as a scroll, and the next
+// press of a button only "stops the scrolling" and is lost.
+for (const t of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift); canvas.addEventListener('pointerleave', () => { hover = null; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (playing) View.zoomAt(Math.exp(-e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -291,7 +294,7 @@ function talkTo(f) {
 }
 function plan() {
   if (drag) return dragPlan(); const spot = hover ? View.toMap(...hover) : ghost; if (!spot) return null; const type = carry?.type ?? (tool?.k === 'item' ? tool.type : null);
-  if (type) { const [x, y] = corner(type, turn, spot); return { item: { type, x, y, turn }, ok: !W.cantPlace(s, type, x, y, turn, carry) }; }
+  if (type) { const [x, y] = W.settle(s, type, turn, spot, carry), why = W.cantPlace(s, type, x, y, turn, carry); return { item: { type, x, y, turn }, ok: !why, why, where: W.footprint(type, x, y, turn).every(t => W.indoors(s, ...t)) ? '🏠 Inside' : '🌳 Outside' }; }
   if (tool?.k === 'dig' || tool?.k === 'room' || tool?.k === 'floor') { const [x, y] = spot.map(Math.floor); return W.onLot(x, y) ? { rect: [x, y, x, y], ok: true } : null; }
   return null;
 }

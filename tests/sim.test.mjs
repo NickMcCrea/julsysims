@@ -88,6 +88,17 @@ test('what somebody asks for can always be got', () => {
   for (let i = 0; i < 300; i++) { const s = W.newWorld(); s.folk[0].favour = null; s.mins += 1440 * (1 + i % 9); L.newDay(s); const w = s.folk[0].favour.want; assert.ok(w in GOODS); if (w in FINDS) assert.ok(Object.values(s.finds).includes(w), w); for (const k in s.finds) assert.ok(P.findPath(s, me(s), [k.split(',').map(Number)]), 'find at ' + k); }
 });
 
+test('near a wall, things land inside; well clear of it they stay out; and they start off somewhere allowed', () => {
+  const s = W.newWorld(), at = (t, x, y) => W.settle(s, t, 0, [x, y]), inn = p => W.indoors(s, ...p);
+  for (const t of ['lamp', 'lantern', 'chair']) { assert.ok(inn(at(t, 5.5, 8.3)), t); assert.ok(inn(at(t, 10.3, 6.5)), t); assert.deepEqual(at(t, 5.5, 11.5), [5, 11]); assert.deepEqual(at(t, 5.2, 5.9), [5, 5]); }
+  for (const t in ITEMS) if (!ITEMS[t].fixed) { const p = W.freeSpot(s, t), c = W.settle(s, t, 0, p); assert.equal(W.cantPlace(s, t, ...c, 0), null, t); assert.equal(W.indoors(s, ...c), !ITEMS[t].outdoor, t); }
+});
+
+test('the shop always has something the cottage needs, until it needs nothing', () => {
+  const s = W.newWorld(); assert.deepEqual(s.items.filter(i => W.indoors(s, i.x, i.y)).map(i => i.type), ['bed']);
+  for (let i = 0; i < 40 && L.wanted(s).length; i++) { const t = L.nextBuy(s); assert.ok(t); assert.ok(L.wanted(s).slice(0, 3).every(w => s.stock.includes(w))); s.coins = 999; L.buy(s, t); s.mins += 1440; L.newDay(s); } assert.equal(L.wanted(s).length, 0); assert.equal(s.stock.length, 6);
+});
+
 test('every letter gives its present', () => {
   for (const id in L.LETTERS) { const s = W.newWorld(), was = W.save(s); s.mail = id; assert.ok(L.openMail(s).say); assert.equal(s.mail, null); assert.notEqual(W.save(s), was); }
 });
@@ -102,7 +113,7 @@ test('the note always says what to do, all the way through', () => {
   assert.equal(learning(s), false); s.folk[0].favour = null;
   // After that there is always something to suggest, right through a day and a night.
   const seen = new Set(), ui = { mode: 'live', speed: 1 }, next = () => { const n = note(s, ui); assert.ok(n.text && n.say); seen.add(n.icon); return n; };
-  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].chatted = s.day; assert.match(next().text, /something new/); s.store = {}; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
+  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].chatted = s.day; assert.match(next().text, /something new/); s.store = {}; assert.match(next().text, /could do with a round rug/); s.coins = 0; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /Saving for a round rug/); s.stock = []; assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
   for (const want in GOODS) { s.folk[0].favour = { want, n: 1 }; assert.ok(note(s, { mode: 'live', speed: 1 })?.say, want); }
 });
 
