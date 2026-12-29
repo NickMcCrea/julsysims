@@ -4,7 +4,7 @@ import { ITEMS } from '../src/catalog.js';
 import * as W from '../src/world.js';
 import * as P from '../src/path.js';
 import * as Sim from '../src/sim.js';
-import { makeWish, granted, REWARD } from '../src/wishes.js';
+import { WISHES, makeWish, granted, nextStep, REWARD } from '../src/wishes.js';
 
 const run = (s, m, secs) => { const out = []; for (let t = 0; t < secs; t += 0.05) out.push(...Sim.step(s, m, 0.05)); return out; };
 const use = (s, type, n = 0) => { const it = s.items.find(i => i.type === type); return { kind: 'use', id: it.id, use: ITEMS[type].uses[n] }; };
@@ -92,7 +92,13 @@ test('the garden grows while the game is shut, only while damp, and needs do not
 test('wishes: a few to start, then one a day', () => {
   const s = W.newWorld(), had = s.coins; assert.equal(makeWish(s, 'mon'), 'cuddle'); assert.equal(granted(s, { what: 'picked' }, 'mon'), null);
   assert.equal(granted(s, { what: 'cuddle' }, 'mon'), 'cuddle'); assert.equal(s.coins, had + REWARD); assert.equal(makeWish(s, 'mon'), 'play');
-  s.wishes = 4; s.wish = null; assert.equal(makeWish(s, 'mon'), null); assert.ok(makeWish(s, 'tue'));
+  s.wishes = 7; s.wish = null; assert.equal(makeWish(s, 'mon'), null); assert.ok(makeWish(s, 'tue'));
+});
+
+test('every wish says what to do next', () => {
+  const s = W.newWorld(); s.coins = 999; for (const t of ['pond', 'stove', 'tv', 'sofa']) assert.ok([...Array(18 * 16).keys()].some(i => W.place(s, t, i % 18, i / 18 | 0)));
+  s.basket = { carrot: 3 };
+  for (const w in WISHES) for (const mode of ['live', 'build', 'buy', 'garden']) { s.wish = w; assert.ok(nextStep(s, { mode, speed: 1 })?.say, w + ' in ' + mode); }
 });
 
 test('content and left alone, a westie finds things it likes to do', () => {

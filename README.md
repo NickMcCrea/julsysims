@@ -10,6 +10,7 @@ No ads, no tracking, no accounts, nothing to install.
 - **Live:** tap a thing to use it, the ground to walk there, or your animal for a cuddle. Jobs queue up at the top left;
   tap one to cancel it. Left alone, they see to their own needs, and do what they like best: each animal has favourites.
 - **Wishes:** the pink note says what they'd love today. Granting it earns 15 coins; there's no hurry, and no penalty for missing one.
+- **Stuck?** The note says what to tap next, a finger points to it for the first few, and ❓ explains the basics.
 - Lost them? Tap the smiley face at the top to find them.
 - **Build:** drag out a room (floor and walls together), draw walls and paths, tap a wall to add a doorway or window.
   Time stops while you build. Rubbing out gives all the money back, and ↩ undoes the last thing.

@@ -5,7 +5,7 @@ import * as Sim from './sim.js';
 import * as View from './view.js';
 import { loadSheets, icon, has } from './sprites.js';
 import * as Snd from './audio.js';
-import { WISHES, REWARD, makeWish, granted, seedFacts } from './wishes.js';
+import { WISHES, REWARD, makeWish, granted, seedFacts, nextStep, learning } from './wishes.js';
 
 const $ = id => document.getElementById(id), SAVE = 'julsysims', canvas = $('c');
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -25,6 +25,12 @@ function menu(px, py, title, options) {
   for (const [ic, name, fn] of options) { const o = el('button', '', `<span>${ic}</span>${name}`); o.onclick = () => { hideMenu(); Snd.sfx('tap'); fn(); }; b.append(o); }
   b.hidden = false; const r = b.getBoundingClientRect();
   b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, px - r.width / 2)) + 'px'; b.style.top = Math.max(70, Math.min(innerHeight - r.height - 170, py - r.height - 14)) + 'px';
+}
+// What to do, in four lines. Shown when a new home starts and from the ❓ button.
+function showHelp(first = false) {
+  const n = s.animal.name.replace(/[<&]/g, ''), rows = [['💗', `Look after ${n}`, `Tap ${n} for a cuddle. Tap anything in the house and ${n} will go and use it.`], ['🌱', 'Grow a garden', 'Tap a veg bed to plant seeds. 💧 means it needs water, 🧺 means it’s ready to pick.'], ['🪙', 'Earn coins', 'Sell what you pick from the basket in Garden, and do what the pink note asks.'], ['🛋️', 'Make it lovely', 'Spend coins on furniture in Buy, and draw new rooms in Build.']];
+  $('card').innerHTML = `<h2>${first ? `Welcome home, ${n}!` : 'How to play'}</h2>${rows.map(r => `<div><i>${r[0]}</i><p><b>${r[1]}</b>${r[2]}</p></div>`).join('')}<p class="end">Drag to look around, pinch to zoom.<br>There’s no rush, and you can’t get it wrong.</p><button class="big">${first ? 'Show me' : 'Got it'}</button>`;
+  $('help').hidden = false; $('card').querySelector('button').onclick = () => { $('help').hidden = true; Snd.unlock(); Snd.sfx('tap'); };
 }
 const hideMenu = () => { $('menu').hidden = true; };
 
@@ -49,7 +55,7 @@ function fillTray() {
   if (mode === 'buy') for (const k in ITEMS) t.append(card(ITEMS[k].faces === 0 ? k : k + '/0', ITEMS[k].name, ITEMS[k].price, { k: 'item', type: k }));
   if (mode === 'garden') {
     const n = W.basketWorth(s), sell = el('button', 'card sell', `<i>🧺</i><span>${Object.entries(s.basket).map(([k, v]) => CROPS[k].icon + v).join(' ') || 'Empty'}</span><small>${n ? 'Sell 🪙 ' + n : 'Basket'}</small>`);
-    sell.disabled = !n; sell.onclick = () => { toast(`Sold for 🪙 ${W.sellBasket(s)}`); Snd.sfx('coins'); fillTray(); }; t.append(sell, card('soil_dry', 'Veg bed', BED_PRICE, { k: 'dig' }));
+    sell.disabled = !n; sell.onclick = () => { toast(`Sold for 🪙 ${W.sellBasket(s)}`); Snd.sfx('coins'); happened({ what: 'sold' }); fillTray(); }; t.append(sell, card('soil_dry', 'Veg bed', BED_PRICE, { k: 'dig' }));
     for (const k in CROPS) t.append(card(`${k}/2`, CROPS[k].name, CROPS[k].seed, { k: 'seed', crop: k }));
   }
   t.scrollLeft = at; hint();
@@ -57,7 +63,7 @@ function fillTray() {
 function hint() {
   const k = carry ? 'carry' : tool?.k ?? mode, thing = carry || tool?.k === 'item';
   $('turn').hidden = !thing; $('put').hidden = !(thing && ghost); $('drop').hidden = !(tool || carry); $('hint').hidden = !!(thing && ghost);
-  $('hint').textContent = { live: '', build: 'Pick something to build', buy: 'Pick something, or tap a thing you own', garden: 'Tap a bed to water or pick it', room: 'Drag out a room, walls and all', floor: 'Drag to lay the path', edge: tool?.e === 'wall' ? 'Drag to draw a wall' : 'Tap a wall', rub: 'Tap what to take away', item: 'Tap where it should go', carry: 'Tap where it should go', dig: 'Tap some grass', seed: tool?.crop && seedFacts(tool.crop) }[k] ?? '';
+  $('hint').textContent = { live: '', build: 'Pick something to build', buy: 'Pick something, or tap a thing you own', garden: 'Tap a veg bed to plant, water or pick', room: 'Drag out a room, walls and all', floor: 'Drag to lay the path', edge: tool?.e === 'wall' ? 'Drag to draw a wall' : 'Tap a wall', rub: 'Tap what to take away', item: 'Tap where it should go', carry: 'Tap where it should go', dig: 'Tap some grass', seed: tool?.crop && seedFacts(tool.crop) }[k] ?? '';
 }
 let shown = '';
 function syncTop() {
@@ -65,13 +71,22 @@ function syncTop() {
   if (now !== shown) { shown = now; $('coins').textContent = s.coins; $('clock').textContent = `Day ${Math.floor(s.mins / 1440) + 1} · ${h % 12 || 12}:${String(q).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; $('speed').textContent = building() ? '⏸' : speed + '×'; }
   if (mode === 'live') for (const b of $('tray').children) { const v = s.animal.needs[b.dataset.n], i = b.querySelector('i'); i.style.width = v + '%'; i.style.background = v > 55 ? '#6fcf6a' : v > 28 ? '#ffc93c' : '#ff6a5a'; }
   const v = W.save && Sim.mood(s); $('mood').textContent = v > 65 ? '😊' : v > 40 ? '🙂' : v > 22 ? '😕' : '😢';
-  const w = s.wish ? `${WISHES[s.wish].icon} ${WISHES[s.wish].text(s.animal.name)}` : ''; if ($('wish').textContent !== w) { $('wish').textContent = w; $('wish').hidden = !w; }
+  const w = s.wish ? `${WISHES[s.wish].icon} ${WISHES[s.wish].text(s.animal.name)}` : '', how = w && step?.say ? step.say : '';
+  if ($('wish').dataset.now !== w + how) { $('wish').dataset.now = w + how; $('wish').replaceChildren(w, el('small', '')); $('wish').lastChild.textContent = how; $('wish').hidden = !w; }
+  const look = learning(s) && step?.at?.el ? document.querySelector(step.at.el) : null; for (const e of document.querySelectorAll('.look')) if (e !== look) e.classList.remove('look'); look?.classList.add('look');
   const jobs = [...(m.doing && !m.doing.auto ? [m.doing.job] : []), ...m.jobs], sig = JSON.stringify(jobs);
   if ($('jobs').dataset.sig !== sig) { $('jobs').dataset.sig = sig; $('jobs').replaceChildren(...jobs.map((j, i) => { const b = el('button', 'job', j.kind === 'go' ? '🐾' : j.use?.icon ?? { water: '💧', plant: '🌱', pick: '🧺' }[j.what]); b.title = 'Never mind this one'; b.onclick = () => { Sim.cancel(m, m.doing?.auto ? i + 1 : i); Snd.sfx('take'); }; return b; })); }
 }
 
 // ---------- taps ----------
 const ask = job => { if (Sim.order(m, job)) Snd.sfx('tap'); else no(`${s.animal.name} has plenty to do`); };
+/** What to do next for the wish, and what to point at. */
+let step = null;
+function guide() {
+  const jobs = [...(m.doing ? [m.doing.job] : []), ...m.jobs], w = s.wish, want = { water: 'water', plant: 'plant', pick: 'pick' }[w];
+  const busy = jobs.some(j => want ? j.what === want : j.kind === 'use' && WISHES[w]?.hit({ what: 'done', job: j }));
+  return nextStep(s, { mode, tool: tool || carry, ghost, menu: !$('menu').hidden, busy, speed });
+}
 let petted = -99;
 function cuddle() {
   const spot = () => (m.at ?? [s.animal.x, s.animal.y]).map(v => v + 0.5), asleep = m.doing?.busy && m.doing.job.use?.pose === 'sleep';
@@ -169,7 +184,10 @@ canvas.addEventListener('pointermove', e => {
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (pinch) { View.zoomAt(d / pinch.d, mx, my); View.pan(mx - pinch.mx, my - pinch.my); } pinch = { d, mx, my }; }
   else if (drag) drag.to = View.toMap(e.clientX, e.clientY); else if (moved && fingers.size === 1) View.pan(dx, dy);
 });
-const lift = e => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); pinch = null; if (e.type === 'pointercancel') { drag = null; return; } if (drag) endDrag(); else if (!moved && !fingers.size) tap(e.clientX, e.clientY, e.pointerType !== 'mouse'); };
+const lift = e => { Snd.unlock(); const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); pinch = null; if (e.type === 'pointercancel') { drag = null; return; } if (drag) endDrag(); else if (!moved && !fingers.size) tap(e.clientX, e.clientY, e.pointerType !== 'mouse'); };
+// After a touch the browser sends a mouse click to whatever is now under the finger. If a menu has just opened there it would
+// choose from it, so say we've dealt with the touch.
+canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift); canvas.addEventListener('pointerleave', () => { hover = null; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (playing) View.zoomAt(Math.exp(-e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -189,6 +207,7 @@ $('walls').onclick = () => { View.cam.walls = { cut: 'up', up: 'low', low: 'cut'
 $('time').onclick = () => { if (building()) return toast('Time stops while you build'); speed = speed === 1 ? 3 : 1; Snd.sfx('tap'); };
 let sound = keep.get(SAVE + '-sound') !== 'off'; const syncSound = () => { $('sound').textContent = sound ? '🔊' : '🔇'; Snd.setOn(sound); };
 $('sound').onclick = () => { sound = !sound; keep.set(SAVE + '-sound', sound ? 'on' : 'off'); syncSound(); if (sound) Snd.unlock(); }; syncSound();
+$('ask').onclick = () => { hideMenu(); Snd.sfx('tap'); showHelp(); };
 $('home').onclick = () => { saveNow(); showTitle(); };
 
 // ---------- the start screen: carry on, or pick who to be ----------
@@ -207,7 +226,7 @@ $('go').onclick = () => {
   toast(grown.length ? `${grown.map(c => CROPS[c].icon).join(' ')} Ready to pick!` : `${s.animal.name} is so happy to see you!`);
 };
 $('fresh').onclick = () => { if ($('fresh').dataset.sure) { delete $('fresh').dataset.sure; $('fresh').textContent = 'Start a new home'; pickWho(); } else { $('fresh').dataset.sure = 1; $('fresh').textContent = 'Really? This replaces the old one'; } };
-$('begin').onclick = () => { Snd.unlock(); s = W.newWorld(kind, $('name').value.trim().slice(0, 14) || NAMES[kind]); m = Sim.newMind(); play(); saveNow(); toast(`Welcome home, ${s.animal.name}!`); };
+$('begin').onclick = () => { Snd.unlock(); s = W.newWorld(kind, $('name').value.trim().slice(0, 14) || NAMES[kind]); m = Sim.newMind(); play(); saveNow(); showHelp(true); };
 
 // ---------- the loop ----------
 function react(e) {
@@ -227,8 +246,9 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
   if (s) {
-    if (playing && !building()) for (const e of Sim.step(s, m, dt, speed)) react(e);
-    View.render(s, m, { plan: playing ? plan() : null, carry, grid: playing && (building() || tool?.k === 'dig'), soft: mode === 'garden', time, dt }); if (playing) syncTop();
+    if (playing) step = guide();
+    if (playing && !building() && $('help').hidden) for (const e of Sim.step(s, m, dt, speed)) react(e);
+    View.render(s, m, { plan: playing ? plan() : null, carry, grid: playing && (building() || tool?.k === 'dig'), soft: mode === 'garden', point: playing && learning(s) && $('menu').hidden && step?.at && !step.at.el ? step.at : null, jobs: [...(m.doing ? [m.doing.job] : []), ...m.jobs], time, dt }); if (playing) syncTop();
   }
   requestAnimationFrame(frame);
 }
@@ -238,5 +258,5 @@ const sheets = ['house', 'furniture', 'garden', ...Object.keys(ANIMALS)]; let go
 try { await loadSheets(sheets, () => { $('loading').textContent = `Unpacking… ${++got}/${sheets.length}`; }); $('loading').hidden = true; } catch { $('loading').textContent = 'Couldn’t load the pictures. Check your connection and reload.'; throw new Error('sprites did not load'); }
 View.resize(); View.frameHome(); s = W.newWorld(); $('name').value = NAMES[kind]; pickWho(); showTitle(); requestAnimationFrame(frame);
 // For tools/shot.mjs and poking about in the console.
-window.game = { get s() { return s; }, get m() { return m; }, View, Sim, W, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
+window.game = { get s() { return s; }, get m() { return m; }, get step() { return step; }, View, Sim, W, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

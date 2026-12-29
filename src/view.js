@@ -116,7 +116,7 @@ function diamond(x0, y0, x1, y1, fill, line) {
 }
 
 /** plan: what the current tool would do, { rect, ok } or { item:{type,x,y,turn} } or { edges, ok } or { tile, ok } */
-export function render(s, m, { plan = null, carry = null, grid = false, soft = false, time = 0, dt = 0 } = {}) {
+export function render(s, m, { plan = null, carry = null, grid = false, soft = false, point = null, jobs = [], time = 0, dt = 0 } = {}) {
   const Z = cam.zoom, at = (x, y, up) => toScreen(x, y, up), on = (p, pad = 220 * Z + 60) => p[0] > -pad && p[1] > -pad && p[0] < cw + pad && p[1] < ch + pad;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingQuality = 'high';
   c.fillStyle = '#8fcf7c'; c.fillRect(0, 0, cw, ch);
@@ -143,12 +143,17 @@ export function render(s, m, { plan = null, carry = null, grid = false, soft = f
 
   if (!grid) daylight(s, soft);
   // what each bed wants: water, or picking
-  for (const [k, b] of Object.entries(s.beds)) if (b.crop) {
-    const done = stage(b) === 2, [x, y] = k.split(',').map(Number); if (done || b.wet <= 0) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35 }[b.crop] && stage(b) ? 1.35 : 0.7), done ? '🧺' : '💧', time + x);
+  for (const [k, b] of Object.entries(s.beds)) {
+    const done = b.crop && stage(b) === 2, [x, y] = k.split(',').map(Number), coming = jobs.some(j => j.kind === 'garden' && j.x === x && j.y === y);
+    if (coming || done || (b.crop && b.wet <= 0)) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35 }[b.crop] && stage(b) ? 1.35 : 0.7), coming ? '🐾' : done ? '🧺' : '💧', time + x);
   }
   // thoughts and floating words sit over the evening light
   const head = viewToScreen(pet.x, pet.y, pet.up + (pet.pic.includes('sleep') ? 0.9 : 1.32));
   if (pet.thought) bubble(...head, pet.thought);
+  if (point) {
+    const spot = point.pet ? viewToScreen(pet.x, pet.y, pet.up + 0.45) : point.item ? itemAtScreen(point.item) : at(...point.bed.split(',').map(v => +v + 0.5), 0.1);
+    c.font = '40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#000'; c.shadowColor = 'rgba(40,30,60,.45)'; c.shadowBlur = 8; c.fillText('👆', spot[0] + 5, spot[1] + 4 + Math.abs(Math.sin(time * 4)) * 11); c.shadowBlur = 0; c.shadowColor = 'transparent';
+  }
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (let i = floats.length - 1; i >= 0; i--) {
     const f = floats[i]; f.t += dt; if (f.t > 1.8) { floats.splice(i, 1); continue; }

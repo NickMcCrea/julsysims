@@ -21,7 +21,7 @@ const skip = secs => g(secs => { for (let t = 0; t < secs; t += 0.05) game.Sim.s
 
 try {
   await page.goto(url); await page.waitForSelector('#begin:visible', { timeout: 20000 }); await shot('1-start');
-  await page.tap('#begin'); await wait(400); await shot('2-home');
+  await page.tap('#begin'); await wait(400); await shot('2-help'); await page.tap('#card button'); await wait(300); await shot('2-home');
   check(await g(() => game.s.animal.kind) === 'westie', 'the westie is who you get first');
 
   check((await page.textContent('#wish')).includes('cuddle'), 'the first wish is a cuddle'); const pet = await at(7.5, 9.5), purse = await g(() => game.s.coins);
@@ -32,10 +32,12 @@ try {
   const c0 = await g(() => game.View.cam.x + game.View.cam.y); await drag([200, 500], [200, 400]); check(await g(() => game.View.cam.x + game.View.cam.y) !== c0, 'drag moves the view');
   await g(() => game.View.frameHome());
 
-  await g(() => { game.s.animal.needs.fun = 40; }); await tap(9.5, 7.2 + 0.3); // the plant does nothing; the toy box does
+  await g(() => { game.s.animal.needs.fun = 40; });
   const toy = await g(() => { const i = game.s.items.find(i => i.type === 'toybox'); return [i.x + 0.5, i.y + 0.5]; }); const tp = await at(...toy); await page.touchscreen.tap(tp[0], tp[1] - 6); await wait(200);
   check(await page.isVisible('.job'), 'one tap sends them to a thing'); await skip(30); check(await g(() => game.s.animal.needs.fun) > 60, 'playing with the toy box is fun');
 
+  await tap(10.5, 12.5); await wait(500); check(await page.isVisible('#menu') && !await g(() => game.m.jobs.length || game.m.doing?.job.what), 'the planting menu stays open and nothing is chosen for you'); await shot('4-plant');
+  await page.tap('#menu button:has-text("Tomatoes")'); await wait(100); check(await g(() => [game.m.doing?.job, ...game.m.jobs].some(j => j?.crop === 'tomato')), 'choosing a seed plants that seed'); await skip(25);
   await tab('build'); await wait(100); await card('Carpet'); const n0 = await g(() => Object.keys(game.s.edges).length);
   const a = await at(12.5, 9.5), b = await at(14.5, 11.5); await touch('touchStart', [a]); await touch('touchMove', [b]); await shot('5-build'); await touch('touchEnd', []); await wait(150);
   check(await g(() => Object.keys(game.s.edges).length) === n0 + 12 && await g(() => game.s.floors['13,10']) === 'carpet', 'dragging builds a 3 by 3 room');
@@ -55,6 +57,17 @@ try {
   await g(() => { game.s.mins = 10 * 60; }); for (const n of [1, 2, 3]) { await page.tap('#right'); await shot(`10-turned${n}`); }
   await page.reload(); await page.waitForSelector('#go:visible', { timeout: 20000 }); check((await page.textContent('#go')).includes('Biscuit'), 'the home is still there after closing'); await shot('11-back');
   for (const [w, h, n] of [[320, 568, 'small'], [1280, 800, 'desktop']]) { await page.setViewportSize({ width: w, height: h }); if (n === 'small') await page.tap('#go'); await wait(200); await g(() => game.View.frameHome()); await shot('12-' + n); check(await g(() => document.documentElement.scrollWidth <= innerWidth), `nothing spills off a ${n} screen`); }
-} catch (e) { bad.push(e.message.split('\n')[0]); await page.screenshot({ path: 'shots/failed.png' }); }
+
+  // Someone who has never seen it, and only ever taps where the game points.
+  await page.setViewportSize({ width: 390, height: 664 }); await g(() => localStorage.clear()); await page.goto('about:blank'); await page.goto(url); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.waitForSelector('#begin:visible', { timeout: 20000 }); await page.tap('#begin'); await page.tap('#card button'); const did = []; let shown = 0;
+  for (const end = Date.now() + 110000; Date.now() < end;) {
+    const now = await g(() => { const p = game.step, a = p?.at, w = game.s.wish; let xy = null; if (a?.pet) xy = game.View.toScreen(...(game.m.at ?? [game.s.animal.x, game.s.animal.y]).map(v => v + 0.5), 0.5); if (a?.item) xy = game.View.toScreen(a.item.x + 0.5, a.item.y + 0.5, 0.2); if (a?.bed) xy = game.View.toScreen(...a.bed.split(',').map(v => +v + 0.5)); return { w, say: p?.say, el: a?.el, xy, n: game.s.wishes }; });
+    if (now.w && did.at(-1) !== now.w) { did.push(now.w); await shot(`13-guide${++shown}-${now.w}`); } if (now.n >= 7) break;
+    if (now.el) await page.tap(now.el); else if (now.xy) await page.touchscreen.tap(...now.xy); else if (/seed/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/you like/.test(now.say)) await card('Chair'); else if (/spot where/.test(now.say)) await tap(8.5, 7.5);
+    await wait(700);
+  }
+  check(await g(() => game.s.wishes) >= 7, 'a new player can get through by tapping where it points: ' + did.join(' > '));
+} catch (e) { bad.push(e.message.split('\n').slice(0, 14).join('\n')); await page.screenshot({ path: 'shots/failed.png' }); }
 await browser.close(); server.close();
 console.log(bad.length ? 'PROBLEMS\n' + bad.join('\n') : 'All good'); process.exit(bad.length ? 1 : 0);
