@@ -1,0 +1,159 @@
+// The lot and everything on it: what is where, what may go where, what it costs. No drawing in here.
+//
+// Tiles are 'x,y'. Walls sit on tile edges: 'x,y,n' is the edge on the low-y side of tile x,y and 'x,y,w'
+// the one on its low-x side. A thing's x,y is its lowest corner; turn is 0-3 quarter turns.
+import { LOT, ITEMS, CROPS, FLOORS, EDGES, ANIMALS, BED_PRICE } from './catalog.js';
+
+export const key = (x, y) => x + ',' + y;
+export const onLot = (x, y) => x >= 0 && y >= 0 && x < LOT.w && y < LOT.h;
+export const FACING = [[0, 1], [1, 0], [0, -1], [-1, 0]];     // which way turn 0, 1, 2, 3 looks
+
+export function newWorld(kind = 'westie', name = 'Biscuit') {
+  const s = {
+    v: 1, coins: 250, mins: 8 * 60, nextId: 1, wish: null, wishes: 0, wishDay: '',
+    animal: { kind, name, x: 7, y: 9, needs: { food: 70, sleep: 90, fun: 60, wash: 75, loo: 70 } },
+    floors: {}, edges: {}, items: [], beds: {}, basket: {},
+  };
+  // The starter cottage: one big room, a bathroom in the corner, and a patch of garden.
+  const free = { ...s, coins: 1e6 };
+  buildRoom(free, 3, 3, 9, 7, 'wood'); buildRoom(free, 3, 3, 5, 4, 'tile');
+  putEdge(free, '6,8,n', 'door'); putEdge(free, '5,5,n', 'door');
+  for (const e of ['8,3,n', '3,6,w', '4,8,n', '8,8,n', '10,4,w', '10,6,w']) putEdge(free, e, 'window');
+  for (const [t, x, y, turn] of [['loo', 3, 4, 1], ['bath', 3, 3, 0], ['bed', 9, 3, 0], ['fridge', 6, 3, 0], ['lamp', 8, 3, 0],
+    ['bookshelf', 3, 5, 1], ['rug', 6, 5, 0], ['toybox', 3, 7, 1], ['plant', 9, 7, 0],
+    ['appletree', 1, 2, 0], ['pine', 14, 1, 0], ['bush', 2, 9, 0], ['flowers', 5, 9, 0], ['flowers', 8, 9, 0]]) {
+    if (!place(free, t, x, y, turn)) throw new Error('starter ' + t);
+  }
+  for (let y = 8; y < 12; y++) free.floors[key(6, y)] = 'path';
+  for (const [x, y] of [[9, 10], [10, 10], [9, 12], [10, 12]]) free.beds[key(x, y)] = { crop: null, grown: 0, wet: 0 };
+  free.beds['9,10'] = { crop: 'carrot', grown: 2, wet: 6 }; free.beds['10,10'] = { crop: 'strawberry', grown: 2.6, wet: 0 };
+  return { ...free, coins: s.coins };
+}
+
+// ---------- things ----------
+
+export function footprint(type, x, y, turn) {
+  const t = ITEMS[type], [w, d] = turn % 2 ? [t.d, t.w] : [t.w, t.d], out = [];
+  for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) out.push([x + i, y + j]);
+  return out;
+}
+export const tilesOf = it => footprint(it.type, it.x, it.y, it.turn);
+export const middle = ts => [ts.reduce((n, t) => n + t[0], 0) / ts.length, ts.reduce((n, t) => n + t[1], 0) / ts.length];
+export const itemAt = (s, x, y, flat = false) => s.items.find(it => !!ITEMS[it.type].flat === flat && tilesOf(it).some(t => t[0] === x && t[1] === y));
+export const blocked = (s, x, y) => !onLot(x, y) || key(x, y) in s.beds || !!itemAt(s, x, y);
+
+/** Why a thing can't go there, or null if it can. */
+export function cantPlace(s, type, x, y, turn, moving = null) {
+  const tiles = footprint(type, x, y, turn), flat = !!ITEMS[type].flat;
+  for (const [tx, ty] of tiles) {
+    if (!onLot(tx, ty)) return 'That’s off the edge of the garden';
+    const there = itemAt(s, tx, ty, flat);
+    if (there && there !== moving) return 'Something’s already there';
+    if (key(tx, ty) in s.beds) return 'There’s a veg bed there';
+    if (!flat && s.animal.x === tx && s.animal.y === ty) return s.animal.name + ' is standing there';
+    // No wall may run through the middle of it.
+    if (tiles.some(t => t[0] === tx - 1 && t[1] === ty) && s.edges[`${tx},${ty},w`]) return 'A wall’s in the way';
+    if (tiles.some(t => t[0] === tx && t[1] === ty - 1) && s.edges[`${tx},${ty},n`]) return 'A wall’s in the way';
+  }
+  return null;
+}
+export function place(s, type, x, y, turn = 0) {
+  if (s.coins < ITEMS[type].price || cantPlace(s, type, x, y, turn)) return null;
+  const it = { id: s.nextId++, type, x, y, turn }; s.items.push(it); s.coins -= ITEMS[type].price; return it;
+}
+export function sell(s, it) { s.items.splice(s.items.indexOf(it), 1); s.coins += ITEMS[it.type].price; }
+
+// ---------- walls and floors ----------
+
+/** The two tiles an edge lies between: [low side, high side]. */
+export function sides(e) { const [x, y, k] = e.split(','); return k === 'n' ? [[+x, y - 1], [+x, +y]] : [[x - 1, +y], [+x, +y]]; }
+export const edgeBetween = (x, y, dx, dy) => dx ? `${dx > 0 ? x + 1 : x},${y},w` : `${x},${dy > 0 ? y + 1 : y},n`;
+const throughItem = (s, e) => { const [a, b] = sides(e); return [false, true].some(flat => { const it = itemAt(s, ...a, flat); return it && it === itemAt(s, ...b, flat); }); };
+
+/** Put up a wall, or swap one for a door or window. False if it can't go there. */
+export function putEdge(s, e, type) {
+  const was = s.edges[e]; if (was === type) return true;
+  if (type !== 'wall' && !was) return false;
+  const cost = EDGES[type].price - (was ? EDGES[was].price : 0);
+  if (s.coins < cost || (!was && throughItem(s, e))) return false;
+  s.edges[e] = type; s.coins -= cost; return true;
+}
+export function takeEdge(s, e) { if (!s.edges[e]) return false; s.coins += EDGES[s.edges[e]].price; delete s.edges[e]; return true; }
+export function putFloor(s, x, y, type) {
+  const k = key(x, y), was = s.floors[k]; if (was === type) return true;
+  const cost = FLOORS[type].price - (was ? FLOORS[was].price : 0);
+  if (!onLot(x, y) || k in s.beds || s.coins < cost) return false;
+  s.floors[k] = type; s.coins -= cost; return true;
+}
+export function takeFloor(s, x, y) { const k = key(x, y); if (!s.floors[k]) return false; s.coins += FLOORS[s.floors[k]].price; delete s.floors[k]; return true; }
+
+/** The edges round a rectangle of tiles, corners in any order. */
+export function roomEdges(x0, y0, x1, y1) {
+  [x0, x1] = [Math.min(x0, x1), Math.max(x0, x1)]; [y0, y1] = [Math.min(y0, y1), Math.max(y0, y1)]; const out = [];
+  for (let x = x0; x <= x1; x++) out.push(`${x},${y0},n`, `${x},${y1 + 1},n`);
+  for (let y = y0; y <= y1; y++) out.push(`${x0},${y},w`, `${x1 + 1},${y},w`);
+  return out;
+}
+export function roomCost(s, x0, y0, x1, y1, floor) {
+  let c = 0; for (const e of roomEdges(x0, y0, x1, y1)) if (!s.edges[e]) c += EDGES.wall.price;
+  eachTile(x0, y0, x1, y1, (x, y) => { const f = s.floors[key(x, y)]; c += FLOORS[floor].price - (f ? FLOORS[f].price : 0); });
+  return c;
+}
+/** What it costs to floor a rectangle, leaving veg beds alone. */
+export function pathCost(s, x0, y0, x1, y1, floor) {
+  let c = 0; eachTile(x0, y0, x1, y1, (x, y) => { const k = key(x, y), f = s.floors[k]; if (!(k in s.beds)) c += FLOORS[floor].price - (f ? FLOORS[f].price : 0); }); return c;
+}
+/** Floor and walls in one go. Joins on to walls already there. Returns why not, or null when built. */
+export function buildRoom(s, x0, y0, x1, y1, floor) {
+  let bed = false; eachTile(x0, y0, x1, y1, (x, y) => { bed ||= key(x, y) in s.beds || !onLot(x, y); });
+  if (bed) return 'There’s a veg bed in the way';
+  const es = roomEdges(x0, y0, x1, y1);
+  if (es.some(e => !s.edges[e] && throughItem(s, e))) return 'Something’s in the way of a wall';
+  const cost = roomCost(s, x0, y0, x1, y1, floor); if (cost > s.coins) return 'Not enough coins';
+  // Paid for in one go, so it is all built or none of it is.
+  s.coins -= cost; for (const e of es) s.edges[e] ??= 'wall';
+  eachTile(x0, y0, x1, y1, (x, y) => { s.floors[key(x, y)] = floor; });
+  return null;
+}
+export function eachTile(x0, y0, x1, y1, fn) {
+  for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) fn(x, y);
+}
+
+// ---------- garden ----------
+
+export function digBed(s, x, y) {
+  const k = key(x, y);
+  if (!onLot(x, y) || k in s.beds || itemAt(s, x, y) || itemAt(s, x, y, true) || s.floors[k]) return 'Veg beds need a bare patch of grass';
+  if (s.animal.x === x && s.animal.y === y) return s.animal.name + ' is standing there';
+  if (s.coins < BED_PRICE) return 'Not enough coins';
+  s.beds[k] = { crop: null, grown: 0, wet: 0 }; s.coins -= BED_PRICE; return null;
+}
+/** Take a bed out: the bed and any seed in it are paid back. */
+export function takeBed(s, x, y) { const k = key(x, y), b = s.beds[k]; if (!b) return false; s.coins += BED_PRICE + (b.crop ? CROPS[b.crop].seed : 0); delete s.beds[k]; return true; }
+export const ripe = b => !!b.crop && b.grown >= CROPS[b.crop].hours;
+export const stage = b => ripe(b) ? 2 : b.grown > CROPS[b.crop].hours * 0.4 ? 1 : 0;
+export const veg = s => Object.entries(s.basket).reduce((n, [c, k]) => n + (CROPS[c].inedible ? 0 : k), 0);
+export const basketWorth = s => Object.entries(s.basket).reduce((n, [c, k]) => n + CROPS[c].sells * k, 0);
+export function sellBasket(s) { const c = basketWorth(s); s.coins += c; s.basket = {}; return c; }
+/** Take n things to eat out of the basket, cheapest first. */
+export function eatVeg(s, n) {
+  if (veg(s) < n) return false;
+  for (const c of Object.keys(CROPS)) while (n && !CROPS[c].inedible && s.basket[c]) { if (!--s.basket[c]) delete s.basket[c]; n--; }
+  return true;
+}
+
+// ---------- saving ----------
+
+export const save = s => JSON.stringify(s);
+/** A saved world, or null if it isn't one this version can read. */
+export function load(text) {
+  try {
+    const s = JSON.parse(text);
+    if (s?.v !== 1 || !(s.animal.kind in ANIMALS)) return null;
+    s.items = s.items.filter(it => it.type in ITEMS);
+    for (const b of Object.values(s.beds)) if (b.crop && !(b.crop in CROPS)) b.crop = null;
+    // Homes saved before wishes came along start from the first one.
+    s.wish ??= null; s.wishes ??= 0; s.wishDay ??= '';
+    return s;
+  } catch { return null; }
+}

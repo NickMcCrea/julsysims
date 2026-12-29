@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Julsy Sims">
+<meta name="theme-color" content="#8fcf7c">
+<title>Julsy Sims</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="game" hidden>
+  <header>
+    <button class="pill" id="purse" aria-label="Find your animal"><span id="mood">😊</span><span>🪙 <b id="coins">0</b></span></button>
+    <button class="pill" id="time" aria-label="Speed"><span id="clock"></span> <b id="speed">1×</b></button>
+    <div class="side">
+      <button class="round" id="home" aria-label="Start screen">🏠</button>
+      <button class="round" id="sound" aria-label="Sound">🔊</button>
+      <button class="round" id="left" aria-label="Turn view left">↺</button>
+      <button class="round" id="right" aria-label="Turn view right">↻</button>
+      <button class="round" id="walls" aria-label="Walls">🧱</button>
+    </div>
+  </header>
+  <div id="under"><button id="wish" hidden></button><div id="jobs"></div></div>
+  <footer>
+    <div id="tip"><span id="hint"></span><button id="turn" class="pill" hidden>↻ Turn</button><button id="put" class="pill" hidden>✓ Put here</button><button id="undo" class="pill" hidden>↩ Undo</button><button id="drop" class="pill" aria-label="Put the tool down" hidden>✕</button></div>
+    <div id="tray"></div>
+    <nav id="tabs">
+      <button data-m="live"><i>🐾</i>Live</button><button data-m="build"><i>🔨</i>Build</button><button data-m="buy"><i>🛋️</i>Buy</button><button data-m="garden"><i>🌱</i>Garden</button>
+    </nav>
+  </footer>
+</div>
+<div id="menu" hidden></div>
+<div id="toast" role="status"></div>
+<div id="title">
+  <h1>Julsy<span>Sims</span></h1>
+  <p id="loading">Unpacking…</p>
+  <button id="go" class="big" hidden></button>
+  <button id="fresh" class="plain" hidden>Start a new home</button>
+  <div id="who" hidden>
+    <h2>Who’s moving in?</h2>
+    <div id="animals"></div>
+    <label>Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <button id="begin" class="big">Move in</button>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

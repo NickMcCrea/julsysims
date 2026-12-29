@@ -1,0 +1,14 @@
+{
+  "name": "julsysims",
+  "private": true,
+  "type": "module",
+  "description": "A cosy little life game: build a house, look after an animal, grow a garden.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "shot": "node tools/shot.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
