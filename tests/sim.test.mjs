@@ -99,7 +99,10 @@ test('while the game is shut: damp beds grow, and a new date is a new morning', 
 
 test('the note always says what to do, all the way through', () => {
   const s = W.newWorld(); for (const did of ['mail', 'water', 'pick', 'met', 'favour', 'shop', 'decor', 'slept']) { for (const mode of ['live', 'build', 'decor', 'bag']) assert.ok(note(s, { mode, speed: 1 })?.say, did + ' in ' + mode); s.did[did] = 1; if (did === 'mail') s.mail = null; if (did === 'shop') s.store.chair = 1; }
-  assert.equal(learning(s), false); s.folk[0].favour = null; assert.equal(note(s, { mode: 'live' }), null);
+  assert.equal(learning(s), false); s.folk[0].favour = null;
+  // After that there is always something to suggest, right through a day and a night.
+  const seen = new Set(), ui = { mode: 'live', speed: 1 }, next = () => { const n = note(s, ui); assert.ok(n.text && n.say); seen.add(n.icon); return n; };
+  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].chatted = s.day; assert.match(next().text, /something new/); s.store = {}; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
   for (const want in GOODS) { s.folk[0].favour = { want, n: 1 }; assert.ok(note(s, { mode: 'live', speed: 1 })?.say, want); }
 });
 

@@ -38,9 +38,14 @@ const picture = type => View.picOf(type, (4 - View.cam.rot) % 4), goodPic = g =>
 const gifted = type => `🎁 ${ITEMS[type].name}. It’s in Decorate, ready to put out.`;
 
 // What to do, in four lines. Shown when a new home starts and from the ❓ button.
+/** The things that aren't needed often, each with its name on. */
+function showMore() {
+  openCard('talk', el('h2', '', 'Settings'), btn(sound ? '🔊 Sound is on' : '🔇 Sound is off', () => { setSound(!sound); showMore(); }, 'soft'), btn('↻ Turn the view round', () => { spin(1); }, 'soft'), btn('❓ How to play', () => showHelp(), 'soft'), btn('🚪 Leave the village', () => { closeCard(); saveNow(); showTitle(); }, 'soft'), btn('Back to the game', closeCard, 'plain'));
+}
 function showHelp(first = false) {
+  if (first) return openCard('how', el('h2', '', `Welcome home, ${safe(s.animal.name)}!`), icon('westie:cheer0/0', 120), el('p', 'story', `This is your cottage, and that’s your garden. ${s.folk[0].name} lives next door, and there’s a little shop up the lane.`), el('p', 'story', 'Grow things, find things, make friends, and make your home just how you like it.'), el('p', 'tipnote', 'The pink note at the top always says what you could do next. <b>Tap it and you’ll go and do it.</b>'), btn('Let’s go!', closeCard));
   const rows = [['🐾', 'Go anywhere', 'Tap the ground to walk there. Tap things to use them, and shiny finds to pick them up.'], ['🌱', 'Grow and gather', 'Tap a veg bed to plant. 💧 means thirsty, 🧺 means ready to pick.'], ['💛', 'Make friends', 'Tap your neighbour to chat. Bring them what they’re thinking of.'], ['🛋️', 'Make it yours', 'Sell and shop at Marmalade’s, then Decorate and Build at home.']];
-  openCard('how', el('h2', '', first ? `Welcome home, ${safe(s.animal.name)}!` : 'How to play'), ...rows.map(r => el('div', 'row', `<i>${r[0]}</i><p><b>${r[1]}</b>${r[2]}</p>`)), el('p', 'end', 'The pink note says what to do next. Tap it and you’ll be taken there.<br>There’s no rush, and you can’t get it wrong.'), btn(first ? 'Show me' : 'Got it', closeCard));
+  openCard('how', el('h2', '', 'How to play'), ...rows.map(r => el('div', 'row', `<i>${r[0]}</i><p><b>${r[1]}</b>${r[2]}</p>`)), el('p', 'end', 'The pink note says what to do next. Tap it and you’ll be taken there.<br>There’s no rush, and you can’t get it wrong.'), btn('Got it', closeCard));
 }
 function showLetter() {
   const l = L.openMail(s); View.changed(); if (!l) return toast('No post today'); const { item, coins, good, n } = l.gift, gift = el('div', 'gift');
@@ -79,7 +84,7 @@ const building = () => mode === 'build' || mode === 'decor';
 const putDown = () => { tool = carry = drag = hover = ghost = null; };
 /** Do something to the house, remembering how it was so it can be undone. */
 function change(fn) { const was = W.save(s), out = fn(); if (W.save(s) !== was) undo = was; $('undo').hidden = !undo; View.changed(); return out; }
-function setMode(k) { if (building() !== (k === 'build' || k === 'decor') && k !== 'live' && k !== 'bag') View.lookHome(); follow = k === 'live' || k === 'bag'; mode = k; putDown(); if (!building()) undo = null; $('undo').hidden = !undo; hideMenu(); for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.m === k); fillTray(); }
+function setMode(k) { if (building() !== (k === 'build' || k === 'decor') && k !== 'live' && k !== 'bag') View.lookHome(); follow = k === 'live' || k === 'bag'; mode = k; putDown(); if (!building()) undo = null; $('undo').hidden = !undo; $('look').hidden = !building(); hideMenu(); for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.m === k); fillTray(); }
 function choose(t) { tool = tool && JSON.stringify(tool) === JSON.stringify(t) ? null : t; carry = hover = ghost = null; Snd.sfx('tap'); fillTray(); }
 function card(pic, name, price, t, cls = '', n = 0) {
   const b = el('button', 'card ' + cls); b.append(has(pic) ? icon(pic, 56) : el('i', '', pic), el('span', '', name), el('small', '', price === null ? n ? '× ' + n : '&nbsp;' : `🪙 ${price}${t.f ? ' a tile' : ''}`));
@@ -109,7 +114,7 @@ function hint() {
 let shown = '';
 function syncTop() {
   const h = Math.floor(s.mins / 60 % 24), q = Math.floor(s.mins % 60 / 10) * 10, now = `${s.coins}|${h}|${q}|${speed}|${mode}`;
-  if (now !== shown) { shown = now; $('coins').textContent = s.coins; $('clock').textContent = `Day ${Math.floor(s.mins / 1440) + 1} · ${h % 12 || 12}:${String(q).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; $('speed').textContent = building() ? '⏸' : speed + '×'; }
+  if (now !== shown) { shown = now; $('coins').textContent = s.coins; $('clock').textContent = `Day ${Math.floor(s.mins / 1440) + 1} · ${h % 12 || 12}:${String(q).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; $('speed').textContent = building() ? '⏸' : speed === 1 ? '▶' : '⏩'; }
   const w = step ? `${step.icon} ${step.text}` : '', how = step?.say ?? '';
   if ($('wish').dataset.now !== w + how) { $('wish').dataset.now = w + how; $('wish').replaceChildren(w, el('small', '')); $('wish').lastChild.textContent = how; $('wish').hidden = !w; }
   const look = learning(s) && step?.at?.el ? document.querySelector(step.at.el) : null; for (const e of document.querySelectorAll('.look')) if (e !== look) e.classList.remove('look'); look?.classList.add('look');
@@ -124,14 +129,15 @@ let step = null;
 const guide = () => note(s, { mode, tool: tool || carry, ghost, menu: !$('menu').hidden, busy: !!m.jobs.length || (!!m.doing && m.doing.job.kind !== 'go'), there: !!m.doing?.busy, speed });
 const visit = open => ask({ kind: 'visit', open, id: byType(open === 'mail' ? 'mailbox' : 'counter').id });
 function useThing(it, px, py) {
-  const t = ITEMS[it.type], uses = t.uses, theirs = !s.items.includes(it); if (t.opens) return visit(t.opens); if (!uses) return false;
+  const t = ITEMS[it.type], uses = t.uses, theirs = !s.items.includes(it); if (t.opens) { visit(t.opens); return true; } if (!uses) return false;
   if (theirs && it.type === 'bed') return toast(`That’s ${s.folk[0].name}’s bed!`), true;
-  const go = u => { if (u.needs > W.veg(s)) return no(`Needs ${u.needs} veg from the garden`); ask({ kind: 'use', id: it.id, use: u }); };
+  const go = u => { if (u.needs > W.veg(s)) return no(`Needs ${u.needs} veg from the garden`); ask({ kind: 'use', id: it.id, use: u }); const [cx, cy] = W.middle(W.tilesOf(it)); View.float(u.name, cx + 0.5, cy + 0.5, 1); };
   if (uses.length === 1) go(uses[0]); else menu(px, py, t.name, uses.map(u => [u.icon, u.name, () => go(u)])); return true;
 }
 /** Tapping the note takes her to whatever it is talking about. */
 function takeMe() {
   const a = step?.at; follow = !building(); if (!a || a.el || mode !== 'live') { if (a?.el) document.querySelector(a.el)?.click(); return; }
+  if (a.find) { const [x, y] = a.find.split(',').map(Number); return ask({ kind: 'find', x, y }); }
   if (a.folk) ask({ kind: 'visit', open: 'talk', who: a.folk }); else if (a.item) useThing(a.item, innerWidth / 2, innerHeight / 2);
   else if (a.bed) { const [x, y] = a.bed.split(',').map(v => +v + 0.5); follow = false; View.lookAt(x, y); tapBed(a.bed, innerWidth / 2, innerHeight * 0.45); }
 }
@@ -139,6 +145,7 @@ function tap(px, py, touch = false) {
   if (!$('menu').hidden) return hideMenu();
   const [x, y] = View.toMap(px, py).map(Math.floor), bed = View.pick(s, px, py, b => b.bed)?.bed ?? (W.key(x, y) in s.beds ? W.key(x, y) : null);
   if (!building()) {
+    if (View.pointerHit(px, py, 30)) return takeMe();       // the pointing finger or arrow is a button too
     // She is often standing right in front of what she's wanted for: only a tap on nothing else counts as a tap on her.
     const at = View.whoAt(s, m, minds, px, py, time), who = at === 'her' && (bed || View.findAt(s, px, py)) ? null : at, find = !who && View.findAt(s, px, py);
     if (who === 'her') { Snd.sfx('happy'); View.float('💗', ...(m.at ?? [s.animal.x, s.animal.y]).map(v => v + 0.5), 1.2); if (!m.doing) { m.joyUntil = time + 2; m.facing = (4 - View.cam.rot) % 4; } return; }
@@ -146,6 +153,12 @@ function tap(px, py, touch = false) {
     if (find) { const [fx, fy] = find.split(',').map(Number); return ask({ kind: 'find', x: fx, y: fy }); }
     if (bed) return tapBed(bed, px, py);
     const it = View.pickItem(s, px, py); if (it && useThing(it, px, py)) return;
+    if (View.pointerHit(px, py, 48)) return takeMe();
+    // A near miss on somebody, or on something that matters, still counts: thumbs are wide.
+    for (const [i, j] of [[0, -14], [14, 0], [-14, 0], [0, 14]]) {
+      const near = View.whoAt(s, m, minds, px + i, py + j, time); if (near === 'shop') return visit('shop'); if (near && near !== 'her') return ask({ kind: 'visit', open: 'talk', who: near });
+      const by = View.pickItem(s, px + i, py + j); if (by && ITEMS[by.type].opens && useThing(by, px, py)) return;
+    }
     // Somewhere she can't stand: go as near as she can.
     let best = null; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!W.blocked(s, x + i, y + j) && (!best || i * i + j * j < best[2])) best = [x + i, y + j, i * i + j * j];
     if (best) { ask({ kind: 'go', x: best[0], y: best[1] }); View.float('🐾', best[0] + 0.5, best[1] + 0.5, 0.1); } return;
@@ -239,12 +252,11 @@ $('turn').onclick = turnIt; $('put').onclick = () => putThing(ghost); $('drop').
 $('undo').onclick = () => { if (!undo) return; s = W.load(undo); undo = null; $('undo').hidden = true; if (m.doing?.job.id && !W.itemById(s, m.doing.job.id)) Sim.finish(m); putDown(); View.changed(); Snd.sfx('take'); fillTray(); };
 $('purse').onclick = () => { follow = true; Snd.sfx('tap'); }; $('wish').onclick = () => { Snd.sfx('tap'); takeMe(); }; $('left').onclick = () => spin(-1); $('right').onclick = () => spin(1);
 $('walls').onclick = () => { View.cam.walls = { cut: 'up', up: 'low', low: 'cut' }[View.cam.walls]; toast({ cut: 'Walls: see inside', up: 'Walls: all up', low: 'Walls: all down' }[View.cam.walls]); Snd.sfx('tap'); };
-$('time').onclick = () => { if (building()) return toast('Time stops while you build'); speed = speed === 1 ? 3 : 1; Snd.sfx('tap'); };
-let sound = keep.get(SAVE + '-sound') !== 'off'; const syncSound = () => { $('sound').textContent = sound ? '🔊' : '🔇'; Snd.setOn(sound); };
-$('sound').onclick = () => { sound = !sound; keep.set(SAVE + '-sound', sound ? 'on' : 'off'); syncSound(); if (sound) Snd.unlock(); }; syncSound();
+$('time').onclick = () => { if (building()) return toast('Time stops while you build'); speed = speed === 1 ? 3 : 1; toast(speed === 1 ? 'Time: normal' : 'Time: faster'); Snd.sfx('tap'); };
+let sound = keep.get(SAVE + '-sound') !== 'off'; const setSound = v => { sound = v; keep.set(SAVE + '-sound', sound ? 'on' : 'off'); Snd.setOn(sound); if (sound) Snd.unlock(); }; Snd.setOn(sound);
+$('more').onclick = () => { hideMenu(); Snd.sfx('tap'); showMore(); };
 $('ask').onclick = () => { hideMenu(); Snd.sfx('tap'); showHelp(); };
 $('help').onclick = e => { if (e.target === $('help')) closeCard(); };
-$('home').onclick = () => { saveNow(); showTitle(); };
 
 // ---------- the start screen: carry on, or move in ----------
 const ME = 'westie', NAME = 'Biscuit';
@@ -300,5 +312,5 @@ const sheets = ['house', 'furniture', 'garden', 'village', ...Object.keys(ANIMAL
 try { await loadSheets(sheets, () => { $('loading').textContent = `Unpacking… ${++got}/${sheets.length}`; }); $('loading').hidden = true; } catch { $('loading').textContent = 'Couldn’t load the pictures. Check your connection and reload.'; throw new Error('sprites did not load'); }
 View.resize(); View.frameHome(); s = W.newWorld(); $('name').value = NAME; $('me').append(icon(`${ME}:idle0/0`, 150)); pickWho(); showTitle(); requestAnimationFrame(frame);
 // For tools/shot.mjs and poking about in the console.
-window.game = { shop: byType('counter').id, get s() { return s; }, get m() { return m; }, get step() { return step; }, get minds() { return minds; }, View, Sim, W, L, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
+window.game = { ITEMS, stay: () => { follow = false; }, shop: byType('counter').id, get s() { return s; }, get m() { return m; }, get step() { return step; }, get minds() { return minds; }, View, Sim, W, L, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

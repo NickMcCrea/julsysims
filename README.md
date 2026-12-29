@@ -5,14 +5,14 @@ No ads, no tracking, no accounts, nothing to install.
 
 ## How to play
 
-- **Go anywhere:** tap the ground to walk, tap things to use them. Drag to look around, pinch to zoom, ↺ ↻ to turn the view, 🧱 for the walls.
-- **The pink note** says what to do next. Tap it to be taken there. ❓ explains the basics.
+- **Go anywhere:** tap the ground to walk, tap things to use them. Drag to look around, pinch to zoom.
+- **The pink note** says what to do next. Tap it, or the pointing finger, and she'll go and do it. ❓ explains the basics, ⚙️ has sound and the rest.
 - **Garden:** tap a veg bed to plant. 💧 means thirsty (nothing grows in dry soil), 🧺 means ripe. More beds are in Build.
 - **Finds:** shells, feathers, mushrooms and other little things turn up round the village overnight.
 - **Neighbour:** tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present.
 - **Shop:** sell what's in your bag and buy furniture. The stock changes every day. Anything can be sold back for what it cost.
 - **Decorate:** put out what you've bought or been given; tap a thing at home to move it or put it away.
-- **Build:** drag out a room, draw walls and paths, tap a wall to add a doorway or window. Rubbing out gives the money back, ↩ undoes.
+- **Build:** drag out a room, draw walls and paths, tap a wall to add a doorway or window. Rubbing out gives the money back, ↩ undoes, ↺ ↻ turn the view and 🧱 is for the walls.
 - **A new day** comes from sleeping in your bed, or by itself the next real day: new stock, new finds, perhaps a letter.
 
 A second is a minute in the village; tapping the clock switches to triple speed. The home is saved on the device.

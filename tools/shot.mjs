@@ -23,8 +23,9 @@ const card = () => page.isVisible('#help'), press = t => page.tap(`#card button:
 
 try {
   await page.goto(url); await page.waitForSelector('#begin:visible', { timeout: 20000 }); await shot('1-start');
-  await page.tap('#begin'); await wait(400); await shot('2-help'); await press('Show me'); await wait(300); await shot('2-home');
+  await page.tap('#begin'); await wait(400); await shot('2-help'); await press('Let’s go'); await wait(1500); await shot('2-home');
   check(await g(() => game.s.animal.kind) === 'westie', 'she is the westie');
+  check(await g(() => { const [x, y] = game.View.toScreen(7.5, 16.5); return x > 20 && x < innerWidth - 20 && y > 130 && y < innerHeight - 90; }), 'the letterbox is in sight from the start');
   const z = await g(() => game.View.cam.zoom);
   await touch('touchStart', [[150, 400], [240, 400]]); for (let i = 1; i < 6; i++) await touch('touchMove', [[150 - i * 8, 400], [240 + i * 8, 400]]); await touch('touchEnd', []);
   check(await g(() => game.View.cam.zoom) > z * 1.3, 'pinch zooms'); await shot('3-close');
@@ -53,23 +54,41 @@ try {
   await g(() => game.Sim.order(game.m, { kind: 'visit', open: 'talk', who: 'bunny' })); check(await until(() => !document.querySelector('#help').hidden, 30000), 'she can catch the neighbour for a chat'); await shot('10-talk');
   await press('Give 3'); await shot('10-thanks'); check(await g(() => game.s.folk[0].friend) === 3, 'a favour grows the friendship'); await press('Bye'); await shot('10-nextdoor');
 
+  // everything that can be used, tapped where it's drawn, from every side
+  const missed = await g(() => game.W.allItems(game.s).map(i => i.id)), dud = [];
+  for (const id of missed) {
+    const t = await g(id => { const g = game, it = g.W.itemById(g.s, id), use = g.ITEMS[it.type]; if (!(use.uses || use.opens)) return null; g.Sim.finish(g.m); g.m.jobs = []; g.m.at = null; g.s.animal.x = 6; g.s.animal.y = 13; for (const f of g.s.folk) { f.x = 0; f.y = 22; g.minds[f.kind] = g.Sim.newMind(); } g.s.finds = {}; g.s.basket = { carrot: 9 }; g.View.cam.rot = it.turn === 3 ? 3 : 0; g.stay(); const [x, y] = g.W.middle(g.W.tilesOf(it)); g.View.lookAt(x + 0.5, y + 0.5); return { type: it.type, opens: use.opens, xy: g.View.toScreen(x + 0.5, y + 0.5, 0.3), bed: String(id)[0] === 'v' && it.type === 'bed' }; }, id); if (!t) continue;
+    await page.touchscreen.tap(...t.xy); const j = await g(() => game.m.jobs[0] ?? game.m.doing?.job); if (!t.bed && !(t.opens ? j?.open === t.opens : j?.id === id)) dud.push(t.type + ' ' + id);
+  }
+  check(!dud.length, 'everything answers a tap ' + dud.join(', ')); await g(() => { game.Sim.finish(game.m); game.m.jobs = []; game.View.cam.rot = 0; });
+  await tab('build'); await shot('10-buildbuttons'); await tab('live'); await page.tap('#more'); await shot('10-more'); await press('Back to');
+
   await g(() => { game.s.mins = 21.6 * 60; const it = game.s.items.find(i => i.type === 'bed'); game.s.animal.x = 8; game.s.animal.y = 5; game.m.at = null; game.Sim.order(game.m, { kind: 'use', id: it.id, use: { id: 'sleep', pose: 'sleep', icon: '💤', on: true, up: 0.38 } }); }); await wait(2600); await shot('11-night');
   check(await until(() => game.s.day === 2 && !game.m.doing, 30000), 'sleeping brings the next morning'); await shot('11-morning');
-  for (const n of [1, 2, 3]) { await page.tap('#right'); await shot(`11-turned${n}`); }
+  for (const n of [1, 2, 3]) { await g(() => game.View.spin(1)); await shot(`11-turned${n}`); }
   await page.reload(); await page.waitForSelector('#go:visible', { timeout: 20000 }); check((await page.textContent('#go')).includes('Biscuit'), 'the home is still there after closing'); await shot('12-back');
   for (const [w, h, n] of [[320, 568, 'small'], [1280, 800, 'desktop']]) { await page.setViewportSize({ width: w, height: h }); if (n === 'small') await page.tap('#go'); await wait(300); await shot('12-' + n); check(await g(() => document.documentElement.scrollWidth <= innerWidth), `nothing spills off a ${n} screen`); }
 
-  // Someone who has never seen it, and only ever taps the pink note or what it says to tap.
+  // Someone who has never seen it, and only ever taps the finger or arrow, or, when there isn't one, the pink note.
   await page.setViewportSize({ width: 390, height: 664 }); await page.goto('about:blank'); await page.goto(url); await page.evaluate(() => localStorage.clear()); await page.goto('about:blank'); await page.goto(url);
-  await page.waitForSelector('#begin:visible', { timeout: 20000 }); await page.tap('#begin'); await press('Show me'); const did = []; let shown = 0;
+  await page.waitForSelector('#begin:visible', { timeout: 20000 }); await page.tap('#begin'); await press('Let’s go'); const did = []; let shown = 0;
   for (const end = Date.now() + 200000; Date.now() < end;) {
-    const now = await g(() => ({ text: game.step?.text, say: game.step?.say ?? '', at: !!game.step?.at, el: game.step?.at?.el, done: ['mail', 'water', 'pick', 'favour', 'shop', 'decor', 'slept'].every(k => game.s.did[k]) })); if (now.done) break;
+    const now = await g(() => ({ text: game.step?.text, say: game.step?.say ?? '', at: !!game.step?.at, ptr: game.View.pointerAt(), el: game.step?.at?.el, done: ['mail', 'water', 'pick', 'favour', 'shop', 'decor', 'slept'].every(k => game.s.did[k]) })); if (now.done) break;
     if (now.text && did.at(-1) !== now.text) { did.push(now.text); await shot(`13-guide${++shown}`); }
     if (await card()) { const give = await page.$('#card button:has-text("Give 3")'); if (give) await give.tap(); else await page.tap('#card > button:last-child'); }
-    else if (/Choose carrots/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/spot where/.test(now.say)) await tap(5.5, 7.5); else if (now.at) await page.tap('#wish');
+    else if (/Choose carrots/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/spot where/.test(now.say)) await tap(5.5, 7.5); else if (now.ptr) await page.touchscreen.tap(...now.ptr); else if (now.at) await page.tap('#wish');
     await wait(700);
   }
-  await shot('13-guide-end'); check(await g(() => ['mail', 'water', 'pick', 'favour', 'shop', 'decor', 'slept'].every(k => game.s.did[k])), 'a new player gets through by following the note: ' + did.join(' > '));
+  await shot('13-guide-end'); check(await g(() => ['mail', 'water', 'pick', 'favour', 'shop', 'decor', 'slept'].every(k => game.s.did[k])), 'a new player gets through by tapping what is pointed at: ' + did.join(' > '));
+  // and from then on, does the note lead somewhere, and never get stuck?
+  const later = []; for (const end = Date.now() + 90000; Date.now() < end;) {
+    const now = await g(() => ({ text: game.step?.text, say: game.step?.say ?? '', at: !!game.step?.at, day: game.s.day })); if (now.day >= 4) break;
+    if (now.text && later.at(-1) !== now.text) { later.push(now.text); if (later.length < 9) await shot(`14-later${later.length}`); }
+    if (await card()) { const give = await page.$('#card > button.big:has-text("Give"), #card > button.big:has-text("Sell")'); if (give) await give.tap(); else await page.tap('#card > button:last-child'); }
+    else if (/Choose what to grow/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/spot where/.test(now.say)) await tap(4 + Math.random() * 13, 4 + Math.random() * 10); else if (now.at) await page.tap('#wish');
+    await wait(400);
+  }
+  check(await g(() => game.s.day) >= 4, 'following the note carries on for days: ' + later.join(' > '));
 } catch (e) { bad.push(e.message.split('\n').slice(0, 14).join('\n')); await page.screenshot({ path: 'shots/failed.png' }); }
 await browser.close(); server.close();
 console.log(bad.length ? 'PROBLEMS\n' + bad.join('\n') : 'All good'); process.exit(bad.length ? 1 : 0);

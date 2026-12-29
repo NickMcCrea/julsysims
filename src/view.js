@@ -126,6 +126,16 @@ function diamond(x0, y0, x1, y1, fill, line) {
 }
 
 /** plan: what the current tool would do, { rect, ok } or { item:{type,x,y,turn} } or { edges, ok } or { tile, ok } */
+let pointer = null;
+/** Is a point on the pointing finger or arrow, if there is one? */
+export const pointerHit = (px, py, r) => !!pointer && Math.hypot(px - pointer[0], py - pointer[1]) < r;
+export const pointerAt = () => pointer;
+const PLACES = [[23.5, 14.9, s => s.folk[0].name + '’s house'], [32.5, 14.9, () => 'Shop'], [7.5, 17, () => 'Post']];
+function label(x, y, text) {
+  c.font = '600 13px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const w = c.measureText(text).width + 16;
+  c.fillStyle = 'rgba(255,253,248,.92)'; c.beginPath(); c.roundRect(x - w / 2, y - 10, w, 20, 10); c.fill(); c.fillStyle = '#3a2f52'; c.fillText(text, x, y + 1);
+}
+
 export function render(s, m, minds, { plan = null, carry = null, grid = false, point = null, jobs = [], time = 0, dt = 0 } = {}) {
   const Z = cam.zoom, at = (x, y, up) => toScreen(x, y, up), on = (p, pad = 220 * Z + 60) => p[0] > -pad && p[1] > -pad && p[0] < cw + pad && p[1] < ch + pad;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingQuality = 'high';
@@ -160,12 +170,14 @@ export function render(s, m, minds, { plan = null, carry = null, grid = false, p
     const done = b.crop && stage(b) === 2, [x, y] = k.split(',').map(Number), coming = jobs.some(j => j.kind === 'garden' && j.x === x && j.y === y);
     if (coming || done || (b.crop && b.wet <= 0)) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35 }[b.crop] && stage(b) ? 1.35 : 0.7), coming ? '🐾' : done ? '🧺' : '💧', time + x);
   }
+  if (!grid) { for (const [x, y, name] of PLACES) label(...at(x, y), name(s)); for (const b of folk) if (b.name) { const p = viewToScreen(b.x, b.y); label(p[0], p[1] + 16, b.name); } }
+  pointer = null;
   // thoughts and floating words sit over the evening light
   for (const b of folk) if (b.thought) bubble(...viewToScreen(b.x, b.y, b.up + (b.pic.includes('sleep') ? 0.9 : 1.32)), b.thought);
   if (point) {
-    const who = point.folk && folk.find(b => b.who === point.folk), want = who ? viewToScreen(who.x, who.y, 0.45) : point.item ? itemAtScreen(point.item) : at(...point.bed.split(',').map(v => +v + 0.5), 0.1);
+    const who = point.folk && folk.find(b => b.who === point.folk), want = who ? viewToScreen(who.x, who.y, 0.45) : point.item ? itemAtScreen(point.item) : point.find ? findSpot(point.find) : at(...point.bed.split(',').map(v => +v + 0.5), 0.1);
     // Too far off to see: an arrow at the edge of the screen shows which way.
-    const spot = [Math.max(34, Math.min(cw - 74, want[0])), Math.max(190, Math.min(ch - 190, want[1]))], far = Math.hypot(want[0] - spot[0], want[1] - spot[1]) > 60;
+    const spot = [Math.max(34, Math.min(cw - 74, want[0])), Math.max(190, Math.min(ch - 190, want[1]))], far = Math.hypot(want[0] - spot[0], want[1] - spot[1]) > 8; pointer = far ? spot : [spot[0] + 5, spot[1] + 28];
     if (far) { c.save(); c.translate(...spot); c.fillStyle = '#ffc93c'; c.strokeStyle = '#fffdf8'; c.lineWidth = 5; c.rotate(Math.atan2(want[1] - spot[1], want[0] - spot[0])); c.translate(Math.sin(time * 5) * 5, 0); c.beginPath(); c.moveTo(20, 0); c.lineTo(-13, -17); c.lineTo(-5, 0); c.lineTo(-13, 17); c.closePath(); c.stroke(); c.fill(); c.restore(); }
     else { c.font = '40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#000'; c.shadowColor = 'rgba(40,30,60,.45)'; c.shadowBlur = 8; c.fillText('👆', spot[0] + 5, spot[1] + 4 + Math.abs(Math.sin(time * 4)) * 11); c.shadowBlur = 0; c.shadowColor = 'transparent'; }
   }
@@ -190,11 +202,11 @@ function drawPlanGround(plan) {
 function everyone(s, m, minds, time) {
   const out = [body(s, s.animal, m, time)];
   for (const f of s.folk) {
-    const n = minds[f.kind], b = body(s, f, n ?? { facing: 0, way: [] }, time + 1.7); b.who = f.kind;
+    const n = minds[f.kind], b = body(s, f, n ?? { facing: 0, way: [] }, time + 1.7); b.who = f.kind; b.name = f.name;
     if (n?.doing?.job.use?.pose !== 'sleep') b.thought = f.favour ? canGive(s, f) ? '💝' : GOODS[f.favour.want].icon : null;
     out.push(b);
   }
-  return [...out, { ...body(s, SHOPKEEPER, { facing: 0, way: [] }, time + 3.1), who: 'shop' }];
+  return [...out, { ...body(s, SHOPKEEPER, { facing: 0, way: [] }, time + 3.1), who: 'shop', name: SHOPKEEPER.name }];
 }
 const findSpot = k => toScreen(...k.split(',').map(v => +v + 0.5));
 function body(s, a, m, time) {

@@ -18,14 +18,15 @@
 <div id="game" hidden>
   <header>
     <button class="pill" id="purse" aria-label="Coins. Tap to find yourself"><span>🪙 <b id="coins">0</b></span></button>
-    <button class="pill" id="time" aria-label="Speed"><span id="clock"></span> <b id="speed">1×</b></button>
+    <button class="pill" id="time" aria-label="Speed"><span id="clock"></span> <b id="speed">▶</b></button>
     <div class="side">
       <button class="round" id="ask" aria-label="How to play">❓</button>
-      <button class="round" id="home" aria-label="Start screen">🏠</button>
-      <button class="round" id="sound" aria-label="Sound">🔊</button>
-      <button class="round" id="left" aria-label="Turn view left">↺</button>
-      <button class="round" id="right" aria-label="Turn view right">↻</button>
-      <button class="round" id="walls" aria-label="Walls">🧱</button>
+      <button class="round" id="more" aria-label="Settings">⚙️</button>
+      <div id="look" hidden>
+        <button class="round" id="left" aria-label="Turn view left">↺</button>
+        <button class="round" id="right" aria-label="Turn view right">↻</button>
+        <button class="round" id="walls" aria-label="Walls up or down">🧱</button>
+      </div>
     </div>
   </header>
   <div id="under"><button id="wish" hidden></button><div id="jobs"></div></div>

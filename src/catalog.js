@@ -57,18 +57,18 @@ export const CROPS = {
   strawberry: { name: 'Strawberries', icon: '🍓', seed: 8,  hours: 6,  gives: 6, sells: 3 },
   tomato:     { name: 'Tomatoes',     icon: '🍅', seed: 12, hours: 10, gives: 7, sells: 5 },
   sunflower:  { name: 'Sunflower',    icon: '🌻', seed: 15, hours: 14, gives: 1, sells: 45, inedible: true },
-  pumpkin:    { name: 'Pumpkin',      icon: '🎃', seed: 20, hours: 24, gives: 2, sells: 42, inedible: true },
+  pumpkin:    { name: 'Pumpkin', one: 'a pumpkin',    icon: '🎃', seed: 20, hours: 24, gives: 2, sells: 42, inedible: true },
 };
 export const BED_PRICE = 10, WET_HOURS = 14;
 
 // Little things that turn up round the village overnight. often: how likely, next to the others.
 export const FINDS = {
-  shell:    { name: 'Pink shell',       icon: '🐚', sells: 8,  often: 4, about: 'You can hear the sea in it. Or your own ears. Hard to say.' },
-  mushroom: { name: 'Spotty mushroom',  icon: '🍄', sells: 6,  often: 5, about: 'Very handsome. Not for eating.' },
-  acorn:    { name: 'Acorns',           icon: '🌰', sells: 5,  often: 5, about: 'A whole oak tree, folded up small.' },
-  feather:  { name: 'Blue feather',     icon: '🪶', sells: 10, often: 3, about: 'Somebody flew off in a hurry.' },
-  clover:   { name: 'Four-leaf clover', icon: '🍀', sells: 18, often: 2, about: 'You don’t find these. They find you.' },
-  gem:      { name: 'Pretty stones',    icon: '💎', sells: 30, often: 1, about: 'They were just lying there, shining.' },
+  shell:    { name: 'Pink shell', one: 'a pink shell',       icon: '🐚', sells: 8,  often: 4, about: 'You can hear the sea in it. Or your own ears. Hard to say.' },
+  mushroom: { name: 'Spotty mushroom', one: 'a spotty mushroom',  icon: '🍄', sells: 6,  often: 5, about: 'Very handsome. Not for eating.' },
+  acorn:    { name: 'Acorns', one: 'some acorns',           icon: '🌰', sells: 5,  often: 5, about: 'A whole oak tree, folded up small.' },
+  feather:  { name: 'Blue feather', one: 'a blue feather',     icon: '🪶', sells: 10, often: 3, about: 'Somebody flew off in a hurry.' },
+  clover:   { name: 'Four-leaf clover', one: 'a four-leaf clover', icon: '🍀', sells: 18, often: 2, about: 'You don’t find these. They find you.' },
+  gem:      { name: 'Pretty stones', one: 'some pretty stones',    icon: '💎', sells: 30, often: 1, about: 'They were just lying there, shining.' },
 };
 export const GOODS = { ...CROPS, ...FINDS };
 

@@ -17,7 +17,7 @@ export const FACING = [[0, 1], [1, 0], [0, -1], [-1, 0]];     // which way turn 
 
 export function newWorld(kind = 'westie', name = 'Biscuit') {
   const s = {
-    v: 2, coins: 100, mins: 8 * 60, nextId: 1, animal: { kind, name, x: 7, y: 9 },
+    v: 2, coins: 100, mins: 8 * 60, nextId: 1, animal: { kind, name, x: 6, y: 12 },
     floors: {}, edges: {}, items: [], beds: {}, basket: {}, store: {},
   };
   // The starter cottage: one big room, a bathroom in the corner, and a patch of garden.
