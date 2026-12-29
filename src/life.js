@@ -9,6 +9,20 @@ export const dayOf = s => Math.floor((s.mins - 360) / 1440) + 1;
 export const hourOf = s => s.mins / 60 % 24;
 export const isNight = s => hourOf(s) >= 22 || hourOf(s) < 6.5;
 
+// ---------- seasons and weather ----------
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'], WEEK = 7;
+/** Each season lasts a week of village days. Everyone moves in in spring. */
+export const seasonOf = s => SEASONS[Math.floor((dayOf(s) - 1) / WEEK) % 4];
+/** Is this the first day of a season? */
+export const turned = s => dayOf(s) > 1 && (dayOf(s) - 1) % WEEK === 0;
+/** The hours it rains on a day, [from, to], or null. Always the same for the same day, so it needn't be saved. */
+export function showers(day) {
+  if (day < 3) return null; const r = Math.sin(day * 78.233) * 43758.5453, a = r - Math.floor(r), b = a * 97 - Math.floor(a * 97); if (a > 0.32) return null;
+  const from = 9 + Math.floor(b * 7); return [from, from + 3 + Math.floor(a * 9)];
+}
+/** How hard it's raining (or, in winter, snowing), from 0 to 1. */
+export function raining(s) { const w = showers(dayOf(s)), h = hourOf(s); return w ? Math.max(0, Math.min(1, (h - w[0]) * 3, (w[1] - h) * 3)) : 0; }
+
 export function startLife(s) {
   // Nobody lives next door to themselves.
   const [kind, name] = s.animal.kind === 'bunny' ? ['fox', 'Maple'] : ['bunny', 'Clover'];
@@ -93,6 +107,9 @@ const CHAT = [
   { say: 'Is that a sunflower in your garden? I can see it from my window!', when: s => Object.values(s.beds).some(b => b.crop === 'sunflower') },
   { say: 'Your veg looks thirsty, you know. Mine always sulk if I forget.', when: s => Object.values(s.beds).some(b => b.crop && b.wet <= 0 && b.grown < CROPS[b.crop].hours) },
   { say: 'I saw something shiny in the meadow and then I sneezed and lost it.', when: s => Object.values(s.finds).includes('gem') },
+  { say: 'I love the rain. It does all my watering and never asks for anything.', when: s => raining(s) > 0 && seasonOf(s) !== 'winter' }, { say: 'It’s snowing! I’m going to stand here and look poetic.', when: s => raining(s) > 0 && seasonOf(s) === 'winter' },
+  { say: 'The apple blossom’s out. I’ve been sneezing with happiness.', when: s => seasonOf(s) === 'spring' }, { say: 'I swept up all the leaves. Then I jumped in them. Now I’m sweeping again.', when: s => seasonOf(s) === 'autumn' },
+  { say: 'My paws are cold but my kettle is warm. That’s winter for you.', when: s => seasonOf(s) === 'winter' }, { say: 'It’s so sunny that I’ve hung the washing out twice. It was the same washing.', when: s => seasonOf(s) === 'summer' && !raining(s) },
   { say: 'I’m so glad it was you who moved in next door.', at: 1 }, { say: 'I kept you the corner piece. That’s how you know it’s serious.', at: 2 }, { say: 'I told my mum about you. She says you sound sensible. I didn’t correct her.', at: 2 },
   { say: 'When I hear your gate, I put the kettle on.', at: 3 }, { say: 'You’re my best friend. I’m not saying it to get carrots. Although.', at: 4 },
 ];

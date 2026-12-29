@@ -9,7 +9,7 @@ KINDS = dict(
     bear=dict(fur='#b98058', light='#ecd0ae', inner='#ecd0ae', nose='ink', shirt='yellow', ears='round', tail='nub'),
     fox=dict(fur='#ee7a45', light='white', inner='ink', nose='ink', shirt='green', ears='point', tail='brush'),
 )
-POSES = dict(idle=2, walk=6, work=4, eat=2, sit=2, sleep=2, bath=2, cheer=2)
+POSES = dict(idle=4, walk=8, work=4, eat=2, sit=2, sleep=2, bath=2, cheer=2)
 from kit import _made
 
 
@@ -22,7 +22,7 @@ def shaggy(k):
         for i in range(7):            # the ruff, from beside the eye down to the chin
             a = math.radians(18 - i * 17); ball(0.066, (s * 0.3 * math.cos(a), -0.1, 0.22 + 0.25 * math.sin(a)), fur_of(k, i), (0.8, 0.75, 1.35), rot=(0, s * (12 + i * 11), 0))
         ball(0.085, (s * 0.07, -0.265, 0.15), k['light'], (1.05, 0.8, 0.95))
-        ball(0.045, (s * 0.115, -0.255, 0.345), k['light'], (1.35, 0.7, 0.55), rot=(0, s * -10, 0))
+        ball(0.04, (s * 0.125, -0.236, 0.362), k['light'], (1.25, 0.6, 0.6), rot=(0, s * 5, 0))      # brows, set high and level: friendly, never cross
     for i in range(5): ball(0.045, ((i - 2) * 0.055, -0.245, 0.07 + 0.01 * abs(i - 2)), k['light'], (0.8, 0.9, 1.5))
     for i in range(3): ball(0.05, ((i - 1) * 0.055, -0.1, 0.5 - 0.01 * abs(i - 1)), fur_of(k, i), (0.7, 1.1, 1.25), rot=(0, (i - 1) * 24, 0))
 
@@ -78,13 +78,14 @@ def build(kind):
         for s in (-1, 0, 1): box((0.03, 0.14, 0.02), (s * 0.075, -0.1, 0.505), '#dd8136', 0.009, rot=(24, 0, 0))
     face = {'open': [], 'shut': [], 'joy': []}
     for s in (-1, 1):
-        face['open'] += [ball(0.047, (s * 0.108, -0.258, 0.265), 'black', (0.88, 0.5, 1.15), rough=0.15), ball(0.016, (s * 0.108 + 0.014, -0.287, 0.288), 'white', glow=1)]
+        face['open'] += [ball(0.047, (s * 0.108, -0.258, 0.265), 'black', (0.88, 0.5, 1.15), rough=0.15), ball(0.0135, (s * 0.108 + 0.013, -0.281, 0.291), 'white', glow=1)]
         # shut: a lid curving down; joy: curving up
         for i in range(7):
             a = math.pi * i / 6; x = s * 0.108 + 0.042 * math.cos(a); d = 0.026 * math.sin(a)
             face['shut'].append(ball(0.0115, (x, -0.274, 0.268 - d), 'black')); face['joy'].append(ball(0.0125, (x, -0.272, 0.255 + d * 1.3), 'black'))
     for i in range(2):                    # the mouth, a little w
         for j in range(5): a = math.pi * j / 4; ball(0.0075, ((i - 0.5) * 0.05 + 0.025 * math.cos(a), -0.318, 0.158 - 0.018 * math.sin(a)), 'ink')
+    if kind == 'westie': face['tongue'] = [ball(0.034, (0, -0.33, 0.112), 'pink', (0.85, 0.5, 1.15), rough=0.4), ball(0.03, (0, -0.32, 0.135), 'ink', (1.2, 0.5, 0.6))]      # hanging out when she's pleased
     part('head', (0, 0, 0.35)); P['face'] = face
     # things only some poses show
     cyl(0.012, 0.17, (0, 0, 0), 'orange', r2=0.045, rot=(0, 0, 0), bevel=0.01); 
@@ -106,9 +107,9 @@ def pose(P, name, f):
     leg = lambda l, r: (setattr(P['leg_l'], 'rotation_euler', (R(l), 0, 0)), setattr(P['leg_r'], 'rotation_euler', (R(r), 0, 0)))
     eyes, show = 'open', set()
     arm(0, 0)
-    if name == 'idle': eyes = ('open', 'shut')[f]
+    if name == 'idle': eyes = 'shut' if f == 1 else 'open'; P['tail'].rotation_euler = (0, 0, R((0, 0, 32, -32)[f])); P['head'].rotation_euler = (0, R((0, 0, 3, -3)[f]), 0)
     elif name == 'walk':
-        t = 2 * math.pi * f / 6; s = math.sin(t)
+        t = 2 * math.pi * f / 8; s = math.sin(t)
         leg(42 * s, -42 * s); arm(-30 * s, 30 * s); hip.location.z += 0.03 * abs(math.cos(t)); hip.rotation_euler = (R(4), R(3.5 * s), 0); P['tail'].rotation_euler = (0, 0, R(14 * s))
     elif name == 'work':
         s = math.sin(2 * math.pi * f / 4); hip.rotation_euler = (R(20 + 7 * s), 0, 0); arm(-62 + 22 * s, -62 + 22 * s, 4); leg(-20, -20); P['head'].rotation_euler = (R(6), 0, 0)
@@ -119,7 +120,7 @@ def pose(P, name, f):
     elif name == 'bath': hip.location.z = -0.1; show.add('foam'); arm(*((-150, -20), (-20, -150))[f]); eyes = 'joy'; P['head'].rotation_euler = (0, R((-6, 6)[f]), 0)
     elif name == 'cheer': arm(-20, -20, (105, 125)[f]); eyes = 'joy'; hip.location.z += 0.02 * f
     for e, objs in P['face'].items():
-        for o in objs: o['off'] = e != eyes
+        for o in objs: o['off'] = not (eyes == 'joy' or (name == 'idle' and f > 1)) if e == 'tongue' else e != eyes
     for n in ('snack', 'quilt', 'foam'):
         for o in P[n].children: o['off'] = n not in show
     for o in P['leg_l'].children + P['leg_r'].children: o['off'] = name == 'bath'

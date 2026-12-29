@@ -9,6 +9,7 @@ No ads, no tracking, no accounts, nothing to install.
 - **The pink note** says what to do next. Tap it, or the pointing finger, and she'll go and do it. ❓ explains the basics, ⚙️ has sound and the rest.
 - **Garden:** tap a veg bed to plant. 💧 means thirsty (nothing grows in dry soil), 🧺 means ripe. More beds are in Build.
 - **Finds:** shells, feathers, mushrooms and other little things turn up round the village overnight.
+- **Seasons:** spring, summer, autumn and winter, a week of village days each. Some days it rains, which waters the garden.
 - **Neighbour:** tap to chat. The bubble shows what they'd love; bring it for coins and friendship. Each new heart brings a present.
 - **Shop:** sell what's in your bag and buy furniture. The stock changes every day. Anything can be sold back for what it cost.
 - **Decorate:** put out what you've bought or been given: drag it into place, then tap Put here; tap a thing at home to move it or put it away.

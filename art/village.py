@@ -45,11 +45,7 @@ for y in (-0.16, 0.0, 0.16): box((1.7, 0.13, 0.05), (0, y, 0.38), 'wood', 0.02)
 for z in (0.56, 0.72): box((1.7, 0.05, 0.12), (0, 0.24 + (z - 0.56) * 0.14, z), 'wood', 0.02)
 item('bench', res=440)
 
-# the big pond, three by two
-def blob(z, k, colour, h, **kw):
-    # each a hair higher than the last, so where they overlap there is one top, not two
-    for i, (x, y, r) in enumerate(((-0.72, 0.05, 0.78), (0.05, 0.1, 0.86), (0.78, -0.02, 0.72), (0.3, -0.2, 0.7), (-0.35, -0.18, 0.7))): cyl(r * k, h, (x, y, z + i * 0.0015), colour, bevel=0.02, verts=56, **kw)
-blob(0.02, 1.0, 'stone', 0.06); blob(0.045, 0.9, 'blue', 0.05, rough=0.08)
+# the big pond, three by two. The water is painted by the game, so here are only the lilies, reeds and stones
 for x, y, r in ((-0.8, 0.2, 0.15), (-0.55, 0.32, 0.1), (0.85, -0.1, 0.13)): cyl(r, 0.012, (x, y, 0.078), 'green')
 ball(0.065, (-0.8, 0.2, 0.12), 'pink', (1, 1, 0.8)); ball(0.03, (-0.8, 0.2, 0.17), 'yellow')
 for i in range(9):
@@ -57,6 +53,63 @@ for i in range(9):
     if i % 2: cyl(0.03, 0.13, (x, y, h), 'wood_d', bevel=0.02)
 for i in range(7): a = i * 0.9 + 0.3; ball(0.09 + 0.02 * (i % 3), (1.45 * math.cos(a), 0.9 * math.sin(a), 0.05), ('grey', 'stone')[i % 2], (1.2, 1, 0.7))
 item('bigpond', res=560)
+
+# odds and ends that make it lived in
+def stones(R, h, n, at=(0, 0, 0)):
+    for k in range(2):
+        for i in range(n): a = (i + k * 0.5) * 6.283 / n; box((6.283 * R / n * 0.94, 0.16, h * 0.47), (at[0] + R * math.cos(a), at[1] + R * math.sin(a), h * (0.25 + 0.5 * k)), ('stone', 'grey', '#cbbfae')[(i + k) % 3], 0.035, rot=(0, 0, math.degrees(a) + 90))
+stones(0.62, 0.62, 13); cyl(0.55, 0.03, (0, 0, 0.36), 'blue', rough=0.06)
+for x in (-0.6, 0.6): cyl(0.045, 1.55, (x, 0, 0.8), 'wood_d')
+cyl(0.045, 1.2, (0, 0, 1.28), 'wood', rot=(0, 90, 0)); cyl(0.012, 0.42, (0.1, 0, 1.08), 'honey'); cyl(0.11, 0.18, (0.1, 0, 0.84), 'wood_l', r2=0.13); ring(0.12, 0.012, (0.1, 0, 0.9), 'grey_d')
+for s in (-1, 1):
+    for k in range(4): box((1.62, 0.2, 0.045), (0, s * (0.09 + k * 0.155), 1.86 - k * 0.105), ('red', 'rose')[k % 2], 0.015, rot=(s * -34, 0, 0))
+item('well', res=600)
+
+for x in (-0.85, 0.85): cyl(0.035, 1.25, (x, 0, 0.62), 'wood_d'); box((0.08, 0.5, 0.05), (x, 0, 1.2), 'wood_d', 0.015)
+cyl(0.008, 1.7, (0, 0, 1.18), 'white', rot=(0, 90, 0))
+for x, w, h, c in ((-0.56, 0.36, 0.56, 'pink_l'), (-0.14, 0.34, 0.44, 'blue_l'), (0.2, 0.22, 0.34, 'yellow'), (0.55, 0.38, 0.6, 'white')):
+    box((w, 0.025, h), (x, 0, 1.17 - h / 2), c, 0.01, rot=(4, 0, 0)); box((w, 0.028, 0.05), (x, -0.004, 1.17 - h * 0.7), 'rose' if c == 'white' else 'white', 0.008, rot=(4, 0, 0))
+    for s in (-1, 1): box((0.025, 0.04, 0.07), (x + s * w * 0.38, 0, 1.18), 'wood_l', 0.008)
+item('washing', res=480)
+
+box((0.5, 0.62, 0.22), (0, 0.02, 0.36), 'teal', 0.05); box((0.42, 0.54, 0.06), (0, 0.02, 0.46), 'soil', 0.02)
+cyl(0.16, 0.07, (0, -0.42, 0.17), 'grey_d', rot=(0, 90, 0))
+for s in (-1, 1): box((0.04, 0.95, 0.04), (s * 0.23, 0.18, 0.28), 'wood', 0.012, rot=(8, 0, 0)); box((0.04, 0.04, 0.26), (s * 0.22, 0.3, 0.13), 'wood_d', 0.01)
+for i in range(6): x, y = -0.13 + 0.13 * (i % 3), -0.1 + 0.24 * (i // 3); leaf((x, y, 0.48), 0.14, 0.06, 'green', i * 70, 60); ball(0.06, (x, y, 0.6), ('pink', 'yellow', 'lilac')[i % 3], (1, 1, 0.7))
+item('barrow')
+
+for x, y, z, w in ((-0.2, 0.08, 0, 0.46), (0.24, 0.12, 0, 0.4), (-0.02, 0.08, 0.42, 0.4)):
+    box((w - 0.05, w - 0.05, 0.36), (x, y, z + 0.2), 'wood_d', 0.01)
+    for k in range(3): box((w, 0.03, 0.1), (x, y - w / 2, z + 0.07 + k * 0.13), 'wood_l', 0.01); box((0.03, w, 0.1), (x + w / 2, y, z + 0.07 + k * 0.13), 'wood_l', 0.01)
+for i in range(7): ball(0.075, (-0.02 + 0.11 * math.cos(i * 0.9), 0.08 + 0.11 * math.sin(i * 0.9), 0.83 + 0.03 * (i % 2)), ('red', 'orange', 'red')[i % 3], rough=0.3)
+cyl(0.17, 0.42, (0.22, -0.26, 0.21), 'wood', bevel=0.05)
+for z in (0.09, 0.33): ring(0.172, 0.014, (0.22, -0.26, z), 'grey_d')
+item('crates')
+
+for i, (z, r) in enumerate(((0.36, 0.25), (0.5, 0.265), (0.63, 0.235), (0.75, 0.17), (0.84, 0.09))): ring(r * 0.72, 0.085, (0, 0, z), 'honey')
+cyl(0.2, 0.5, (0, 0, 0.54), 'honey', r2=0.06); ball(0.055, (0, -0.255, 0.42), 'ink', (1, 0.4, 1)); box((0.62, 0.62, 0.05), (0, 0, 0.25), 'wood', 0.02)
+for x in (-0.24, 0.24):
+    for y in (-0.24, 0.24): box((0.05, 0.05, 0.24), (x, y, 0.12), 'wood_d', 0.01)
+item('beehive')
+
+cyl(0.05, 1.3, (0, 0, 0.65), 'wood_d'); ball(0.065, (0, 0, 1.32), 'red')
+for z, a, c in ((1.1, 8, 'wood_l'), (0.88, -10, 'honey'), (0.66, 5, 'wood_l')): box((0.62, 0.05, 0.16), (0.16 if a > 0 else -0.16, -0.05, z), c, 0.02, rot=(0, 0, a)); box((0.3, 0.02, 0.025), (0.16 if a > 0 else -0.16, -0.085, z), 'wood_d', 0.006, rot=(0, 0, a))
+item('signpost')
+
+# the bridge: planks to walk on, and a rail for each side
+for i in range(7): box((0.205, 2.16, 0.06), (-0.63 + i * 0.21, 0, 0.09 + 0.05 * math.cos((i - 3) * 0.45)), ('wood', 'wood_l', 'honey')[i % 3], 0.018)
+for y in (-1.06, 1.06): box((1.62, 0.1, 0.12), (0, y, 0.07), 'wood_d', 0.03)
+item('bridge', res=520)
+for x in (-0.72, 0, 0.72): cyl(0.05, 0.62, (x, 0, 0.31), 'wood_d'); ball(0.06, (x, 0, 0.63), 'wood_l')
+for z in (0.32, 0.52): box((1.5, 0.05, 0.07), (0, 0, z), 'wood', 0.02)
+item('rail', res=460)
+
+# chimney, stands on a roof
+for k in range(6):
+    for s in range(4): a = s * 90 + 45 * 0; box((0.2 if k % 2 else 0.3, 0.1, 0.105), (0.13 * math.cos(math.radians(a)) + (0.05 if k % 2 else 0) * (s % 2), 0.13 * math.sin(math.radians(a)), 0.05 + k * 0.115), ('#c9705a', '#b9604d', '#d58467')[(k + s) % 3], 0.02, rot=(0, 0, a + 90))
+box((0.3, 0.3, 0.66), (0, 0, 0.33), '#b9604d', 0.01); box((0.44, 0.44, 0.08), (0, 0, 0.72), 'stone', 0.025); cyl(0.09, 0.16, (0, 0, 0.82), 'orange', r2=0.075); cyl(0.06, 0.02, (0, 0, 0.9), 'ink')
+S.add('chimney', group('chimney'), height=0.4)
+
 
 # finds: small, bright and a touch bigger than life, so a thumb can hit them
 for i in range(7): a = math.radians(-66 + i * 22); ball(0.13, (0.09 * math.sin(a), -0.02, 0.1 + 0.1 * math.cos(a)), ('pink', 'pink_l')[i % 2], (0.36, 0.42, 1.0), rot=(-20, math.degrees(a), 0))

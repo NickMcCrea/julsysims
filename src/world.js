@@ -3,7 +3,7 @@
 // Tiles are 'x,y'. Walls sit on tile edges: 'x,y,n' is the edge on the low-y side of tile x,y and 'x,y,w'
 // the one on its low-x side. A thing's x,y is its lowest corner; turn is 0-3 quarter turns.
 import { LOT, MAP, ITEMS, CROPS, GOODS, FLOORS, EDGES, ANIMALS, BED_PRICE } from './catalog.js';
-import { V } from './village.js';
+import { V, HOUSE } from './village.js';
 import { startLife } from './life.js';
 
 export const key = (x, y) => x + ',' + y;
@@ -45,7 +45,7 @@ export const tilesOf = it => footprint(it.type, it.x, it.y, it.turn);
 export const middle = ts => [ts.reduce((n, t) => n + t[0], 0) / ts.length, ts.reduce((n, t) => n + t[1], 0) / ts.length];
 export const itemAt = (s, x, y, flat = false) => s.items.find(it => !!ITEMS[it.type].flat === flat && tilesOf(it).some(t => t[0] === x && t[1] === y));
 const fixed = new Set(V.items.filter(it => !ITEMS[it.type].flat).flatMap(tilesOf).map(t => key(...t)));
-export const blocked = (s, x, y) => !onMap(x, y) || fixed.has(key(x, y)) || (onLot(x, y) && (key(x, y) in s.beds || !!itemAt(s, x, y)));
+export const blocked = (s, x, y) => !onMap(x, y) || fixed.has(key(x, y)) || V.water.has(key(x, y)) || (onLot(x, y) && (key(x, y) in s.beds || !!itemAt(s, x, y)));
 
 /** Things she owns but hasn't put out. */
 export function keepInStore(s, type, n = 1) { s.store[type] = (s.store[type] ?? 0) + n; if (s.store[type] <= 0) delete s.store[type]; }
@@ -182,6 +182,9 @@ export function load(text) {
       for (let y = LOT.h - 1; y >= 8 && !s.floors[key(6, y)] && !(key(6, y) in s.beds) && !itemAt(s, 6, y); y--) s.floors[key(6, y)] = 'path';
       startLife(s);
     }
+    // The village gets new trees and hedges now and then: nothing to find, and nobody, may be left under one.
+    for (const k in s.finds) if (blocked(s, ...k.split(',').map(Number))) delete s.finds[k];
+    for (const a of [s.animal, ...s.folk]) if (V.water.has(key(a.x, a.y)) || fixed.has(key(a.x, a.y))) [a.x, a.y] = a === s.animal ? [6, 16] : [...HOUSE.start];
     for (const g in s.basket) if (!(g in GOODS)) delete s.basket[g];
     for (const t in s.store) if (!(t in ITEMS)) delete s.store[t];
     return s;

@@ -57,10 +57,17 @@ try {
   // everything that can be used, tapped where it's drawn, from every side
   const missed = await g(() => game.W.allItems(game.s).map(i => i.id)), dud = [];
   for (const id of missed) {
-    const t = await g(id => { const g = game, it = g.W.itemById(g.s, id), use = g.ITEMS[it.type]; if (!(use.uses || use.opens)) return null; g.Sim.finish(g.m); g.m.jobs = []; g.m.at = null; g.s.animal.x = 6; g.s.animal.y = 13; for (const f of g.s.folk) { f.x = 0; f.y = 22; g.minds[f.kind] = g.Sim.newMind(); } g.s.finds = {}; g.s.basket = { carrot: 9 }; g.View.cam.rot = it.turn === 3 ? 3 : 0; g.stay(); const [x, y] = g.W.middle(g.W.tilesOf(it)); g.View.lookAt(x + 0.5, y + 0.5); return { type: it.type, opens: use.opens, xy: g.View.toScreen(x + 0.5, y + 0.5, 0.3), bed: String(id)[0] === 'v' && it.type === 'bed' }; }, id); if (!t) continue;
-    await page.touchscreen.tap(...t.xy); const j = await g(() => game.m.jobs[0] ?? game.m.doing?.job); if (!t.bed && !(t.opens ? j?.open === t.opens : j?.id === id)) dud.push(t.type + ' ' + id);
+    const t = await g(id => { const g = game, it = g.W.itemById(g.s, id), use = g.ITEMS[it.type]; if (!(use.uses || use.opens)) return null; g.Sim.finish(g.m); g.m.jobs = []; g.m.at = null; const [ix, iy] = g.W.tilesOf(it)[0], spots = g.View.homeOf(ix, iy) ?? ['6,13'], [hx, hy] = spots.map(t => t.split(',').map(Number)).find(t => !g.W.blocked(g.s, ...t)); g.s.animal.x = hx; g.s.animal.y = hy; for (const f of g.s.folk) { f.x = 0; f.y = 22; g.minds[f.kind] = g.Sim.newMind(); } g.s.finds = {}; g.s.basket = { carrot: 9 }; g.View.cam.rot = it.turn === 3 ? 3 : 0; g.stay(); const [x, y] = g.W.middle(g.W.tilesOf(it)); g.View.lookAt(x + 0.5, y + 0.5); return { type: it.type, opens: use.opens, xy: g.View.toScreen(x + 0.5, y + 0.5, 0.3), bed: String(id)[0] === 'v' && it.type === 'bed' }; }, id); if (!t) continue;
+    await wait(450); await page.touchscreen.tap(...t.xy); const j = await g(() => game.m.jobs[0] ?? game.m.doing?.job); if (!t.bed && !(t.opens ? j?.open === t.opens : j?.id === id)) dud.push(t.type + ' ' + id);
   }
   check(!dud.length, 'everything answers a tap ' + dud.join(', ')); await g(() => { game.Sim.finish(game.m); game.m.jobs = []; game.View.cam.rot = 0; });
+  // the houses when they're shut: her own takes her in, the shop serves her, and the roof is off once she's there
+  const roof = async (x, y) => { await g(([x, y]) => { game.Sim.finish(game.m); game.m.jobs = []; game.m.at = null; Object.assign(game.s.animal, { x: 6, y: 13 }); game.View.cam.rot = 0; game.stay(); game.View.lookAt(x, y); }, [x, y]); await wait(700); await page.touchscreen.tap(...await g(([x, y]) => game.View.toScreen(x, y, 1.6), [x, y])); await wait(60); };
+  await roof(6.5, 6.5); check(await until(() => !game.View.isShut(6, 6) && game.s.animal.y < 8, 15000), 'tapping her roof takes her in, and the roof lifts off'); await shot('10-inside');
+  await roof(33, 11.5); check(await g(() => (game.m.jobs[0] ?? game.m.doing?.job)?.open) === 'shop', 'tapping the shop goes to the counter'); await shot('10-shoproof'); await g(() => { game.Sim.finish(game.m); game.m.jobs = []; });
+  // every season, a wet day and a dark night
+  for (const [n, day, hour] of [['rain', 0, 0], ['summer', 9, 14], ['autumn', 16, 18.4], ['winter', 23, 12], ['night', 9, 21.5]]) { await g(([day, hour]) => { const d = day || [3, 4, 5, 6, 7].find(d => game.L.showers(d)), h = hour || game.L.showers(d)[0] + 1; game.was ??= [game.s.mins, game.s.day]; game.s.day = d; game.s.mins = ((d - 1) * 24 + h) * 60; game.stay(); game.View.lookAt(23, 15); }, [day, hour]); await wait(900); await shot('10-' + n); }
+  await g(() => { [game.s.mins, game.s.day] = game.was; });
   await tab('build'); await shot('10-buildbuttons'); await tab('live'); await page.tap('#more'); await shot('10-more'); await press('Back to');
 
   await g(() => { game.s.mins = 21.6 * 60; const it = game.s.items.find(i => i.type === 'bed'); game.s.animal.x = 8; game.s.animal.y = 5; game.m.at = null; game.Sim.order(game.m, { kind: 'use', id: it.id, use: { id: 'sleep', pose: 'sleep', icon: '💤', on: true, up: 0.38 } }); }); await wait(2600); await shot('11-night');
@@ -81,10 +88,11 @@ try {
   }
   await shot('13-guide-end'); check(await g(() => ['mail', 'water', 'pick', 'favour', 'shop', 'decor', 'slept'].every(k => game.s.did[k])), 'a new player gets through by tapping what is pointed at: ' + did.join(' > '));
   // and from then on, does the note lead somewhere, and never get stuck?
-  const later = []; for (const end = Date.now() + 90000; Date.now() < end;) {
+  const later = []; for (const end = Date.now() + 150000; Date.now() < end;) {
     const now = await g(() => ({ text: game.step?.text, say: game.step?.say ?? '', at: !!game.step?.at, day: game.s.day })); if (now.day >= 4) break;
     if (now.text && later.at(-1) !== now.text) { later.push(now.text); if (later.length < 9) await shot(`14-later${later.length}`); }
     if (await card()) { const give = await page.$('#card > button.big:has-text("Give"), #card > button.big:has-text("Sell"), #card.shop .wanted .card:not([disabled])'); if (give) await give.tap(); else await page.tap('#card > button:last-child'); }
+    else if (/Choose (carrots|strawb|tomat|pumpk)/.test(now.say)) await page.tap(`#menu button:has-text("${{ c: 'Carrots', s: 'Strawberries', t: 'Tomatoes', p: 'Pumpkin' }[now.say[7]]}")`);
     else if (/Choose what to grow/.test(now.say)) await page.tap('#menu button:has-text("Carrots")'); else if (/spot where/.test(now.say)) await tap(4 + Math.random() * 13, 4 + Math.random() * 10); else if (now.at) await page.tap('#wish');
     await wait(400);
   }

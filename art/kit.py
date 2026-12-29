@@ -7,12 +7,13 @@
 #   Blender -Y  = map y (on screen: left and down). Models FACE -Y.
 #   One unit = one tile. The origin is the middle of the model's footprint, on the floor.
 
-import bpy, json, math, os, sys, tempfile
+import bpy, json, math, os, random, sys, tempfile
 import numpy as np
 from mathutils import Vector
 
 OUT = sys.argv[sys.argv.index('--') + 1]
-TILE = 160                          # width of one floor diamond in sheet pixels
+TILE = 256                          # width of one floor diamond in sheet pixels
+BIGGER = TILE / 160                 # res= is given for tiles 160 wide and scaled up from there
 PPU = TILE / math.sqrt(2)           # pixels per unit
 UP = PPU * math.cos(math.radians(30))  # pixels one unit of height covers
 
@@ -36,6 +37,16 @@ def mat(colour, rough=0.65, glow=0.0):
     b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     b.inputs['Base Color'].default_value = (*lin, 1)
     b.inputs['Roughness'].default_value = rough
+    if not (glow or colour in ('black', 'ink')):
+        # Nothing in life is one flat colour: a little drift in shade, grain along wood, and a faint unevenness.
+        nt = m.node_tree; co = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); inf = nt.nodes.new('ShaderNodeObjectInfo')
+        no = nt.nodes.new('ShaderNodeTexNoise'); rp = nt.nodes.new('ShaderNodeMapRange'); hs = nt.nodes.new('ShaderNodeHueSaturation'); bu = nt.nodes.new('ShaderNodeBump')
+        woody = str(colour).startswith('wood') or colour == 'honey'
+        mp.inputs['Scale'].default_value = (3, 26, 26) if woody else (9, 9, 9); no.inputs['Scale'].default_value = 1; no.inputs['Detail'].default_value = 4
+        nt.links.new(co.outputs['Object'], mp.inputs['Vector']); nt.links.new(inf.outputs['Random'], mp.inputs['Location']); nt.links.new(mp.outputs[0], no.inputs['Vector'])
+        rp.inputs['From Min'].default_value = 0.3; rp.inputs['From Max'].default_value = 0.7; d = 0.2 if woody else 0.09; rp.inputs['To Min'].default_value = 1 - d; rp.inputs['To Max'].default_value = 1 + d * 0.6
+        hs.inputs['Color'].default_value = (*lin, 1); nt.links.new(no.outputs[0], rp.inputs['Value']); nt.links.new(rp.outputs[0], hs.inputs['Value']); nt.links.new(hs.outputs[0], b.inputs['Base Color'])
+        bu.inputs['Strength'].default_value = 0.22 if woody else 0.1; bu.inputs['Distance'].default_value = 0.02; nt.links.new(no.outputs[0], bu.inputs['Height']); nt.links.new(bu.outputs[0], b.inputs['Normal'])
     if glow:
         b.inputs['Emission Color'].default_value = (*lin, 1)
         b.inputs['Emission Strength'].default_value = glow
@@ -103,6 +114,31 @@ def leaf(at, length, width, colour, turn=0, tilt=45):
     return o
 
 
+def leaves(spots, size, colours, seed=1, droop=0.0, wide=0.62):
+    """Hundreds of small leaves as one mesh. spots: [(point, outward normal)]. They are shaded by the normal given, so a
+    crown of them reads as one soft mass."""
+    rnd = random.Random(seed); vs, fs, ns, ms = [], [], [], []
+    for p, n in spots:
+        n = Vector(n).normalized(); p = Vector(p); s = size * rnd.uniform(0.7, 1.3)
+        side = n.cross(Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)))).normalized(); out = (n.cross(side) + n * rnd.uniform(0.1, 0.7) + Vector((0, 0, -droop))).normalized()
+        a = len(vs); vs += [p, p + out * s * 0.3 + side * s * wide * 0.46, p + out * s * 0.72 + side * s * wide * 0.4, p + out * s, p + out * s * 0.72 - side * s * wide * 0.4, p + out * s * 0.3 - side * s * wide * 0.46]; fs.append(tuple(range(a, a + 6))); ns += [(n + Vector((0, 0, 0.25))).normalized()] * 6; ms.append(rnd.randrange(len(colours)))
+    me = bpy.data.meshes.new('leaves'); me.from_pydata(vs, [], fs)
+    for c in colours: me.materials.append(mat(c, rough=0.8))
+    for p, i in zip(me.polygons, ms): p.material_index = i; p.use_smooth = True
+    me.update(); me.normals_split_custom_set_from_vertices(ns)
+    o = bpy.data.objects.new('leaves', me); bpy.context.scene.collection.objects.link(o); _made.append(o); return o
+
+
+def on_balls(balls, n, seed=1, low=-0.75):
+    """n points spread over the outside of a cluster of balls (x, y, z, r)."""
+    rnd = random.Random(seed); out = []; area = sum(b[3] ** 2 for b in balls)
+    for bx, by, bz, r in balls:
+        for _ in range(int(n * r * r / area)):
+            z = rnd.uniform(low, 1); a = rnd.uniform(0, 6.283); q = math.sqrt(1 - z * z); d = Vector((q * math.cos(a), q * math.sin(a), z)); p = Vector((bx, by, bz)) + d * r
+            if all((p - Vector(b[:3])).length > b[3] * 0.93 or b[:4] == (bx, by, bz, r) for b in balls): out.append((p, d))
+    return out
+
+
 def empty(name, at=(0, 0, 0), parent=None):
     o = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(o)
     o.location = at; o.parent = parent
@@ -140,10 +176,10 @@ def start(samples=48):
     sc.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True
     bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
-    bg.inputs[0].default_value = (0.80, 0.86, 1.0, 1); bg.inputs[1].default_value = 0.72
+    bg.inputs[0].default_value = (0.74, 0.84, 1.0, 1); bg.inputs[1].default_value = 0.66
     # The sun stays put while models turn, so every sprite is lit from the same side.
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
-    sun.data.energy = 2.5; sun.data.angle = math.radians(14); sun.data.color = (1, 0.93, 0.82)
+    sun.data.energy = 2.9; sun.data.angle = math.radians(9); sun.data.color = (1, 0.92, 0.79)
     sun.rotation_euler = Vector((-0.42, 0.8, -1.35)).to_track_quat('-Z', 'Y').to_euler()
     sc.collection.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
@@ -178,7 +214,7 @@ class Sheet:
 
     def add(self, name, root, res=420, height=0.7, shadow=False):
         """Photograph `root` as it stands. The anchor is where the model's origin falls in the picture."""
-        mine = set(_family(root)); floor = bpy.data.objects['shadow floor']
+        res = int(res * BIGGER); mine = set(_family(root)); floor = bpy.data.objects['shadow floor']
         for o in bpy.data.objects:
             if o.type == 'MESH': o.hide_render = o not in mine or bool(o.get('off'))
         self._keep(name, self._render(res, height), res, height)

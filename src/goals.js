@@ -62,7 +62,7 @@ export function note(s, ui) {
   if (f.favour && canGive(s, f)) return S.favour();
   if (bed(s, ripe)) return S.ripe(); if (bed(s, dry)) return S.water();
   if (f.favour && (f.favour.want in FINDS ? Object.values(s.finds).includes(f.favour.want) : bed(s, b => !b.crop) && !bed(s, b => b.crop === f.favour.want))) return S.favour();
-  if (f.chatted !== s.day) return S.chat();
+  if (f.visited !== s.day) return S.chat();      // any visit counts, even if all they did was ask for something
   if (store) return S.decor();
   if (buy && s.coins >= ITEMS[buy].price) return S.home();
   if (spareWorth(s) >= 15) return S.sell();

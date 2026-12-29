@@ -5,7 +5,7 @@ import * as W from '../src/world.js';
 import * as P from '../src/path.js';
 import * as Sim from '../src/sim.js';
 import * as L from '../src/life.js';
-import { V, STROLLS } from '../src/village.js';
+import { V, STROLLS, STREAM } from '../src/village.js';
 import { note, learning } from '../src/goals.js';
 
 const run = (s, m, secs, minds = {}) => { const out = []; for (let t = 0; t < secs; t += 0.05) out.push(...Sim.step(s, m, minds, 0.05)); return out; };
@@ -113,7 +113,7 @@ test('the note always says what to do, all the way through', () => {
   assert.equal(learning(s), false); s.folk[0].favour = null;
   // After that there is always something to suggest, right through a day and a night.
   const seen = new Set(), ui = { mode: 'live', speed: 1 }, next = () => { const n = note(s, ui); assert.ok(n.text && n.say); seen.add(n.icon); return n; };
-  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].chatted = s.day; assert.match(next().text, /something new/); s.store = {}; assert.match(next().text, /could do with a round rug/); s.coins = 0; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /Saving for a round rug/); s.stock = []; assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
+  assert.match(next().text, /thirsty/); s.beds['10,10'].wet = 9; assert.match(next().text, /haven’t seen/); s.folk[0].visited = s.day; assert.match(next().text, /something new/); s.store = {}; assert.match(next().text, /could do with a round rug/); s.coins = 0; s.basket = { tomato: 9 }; assert.match(next().text, /bag/); s.basket = {}; for (const b of Object.values(s.beds)) Object.assign(b, { crop: 'carrot', grown: 0, wet: 14 }); assert.match(next().text, /Saving for a round rug/); s.stock = []; assert.match(next().text, /everything/); s.mins = 23 * 60; assert.match(next().say, /bed/); s.items = []; next(); assert.ok(seen.size >= 4, [...seen].join());
   for (const want in GOODS) { s.folk[0].favour = { want, n: 1 }; assert.ok(note(s, { mode: 'live', speed: 1 })?.say, want); }
 });
 
@@ -121,4 +121,19 @@ test('a save comes back the same, an old home moves into the village, and rubbis
   const s = W.newWorld('westie', 'Pip'); assert.deepEqual(W.load(W.save(s)), JSON.parse(W.save(s))); assert.equal(W.load('{}'), null); assert.equal(W.load(null), null);
   const { floors, edges, items, beds } = s, old = { v: 1, coins: 77, mins: 3000, nextId: 40, wish: 'play', wishes: 2, animal: { kind: 'bunny', name: 'Dot', x: 7, y: 9, needs: { food: 1 } }, floors: {}, edges, items, beds, basket: { carrot: 2 } };
   const t = W.load(JSON.stringify(old)); assert.equal(t.coins, 77); assert.equal(t.items.length, items.length); assert.equal(t.basket.carrot, 2); assert.equal(t.folk[0].kind, 'fox'); assert.ok(t.mail && t.stock.length); assert.equal(t.wish, undefined); assert.ok(floors);
+});
+
+test('nobody walks on water, and the bridge joins the village up', () => {
+  const s = W.newWorld(); assert.ok(W.blocked(s, STREAM, 10)); assert.ok(!W.blocked(s, STREAM, 17)); assert.ok(P.findPath(s, me(s), [[32, 14]]));
+});
+
+test('rain waters the garden, and every season comes round', () => {
+  const wet = [...Array(56).keys()].map(d => d + 1).filter(L.showers); assert.ok(wet.length > 8 && wet.length < 28 && wet[0] > 2 && wet[0] < 8);
+  const s = W.newWorld(), [from] = L.showers(wet[0]); s.day = wet[0]; s.mins = ((wet[0] - 1) * 24 + from + 1) * 60; assert.equal(L.raining(s), 1); s.beds['10,10'].wet = 0; Sim.step(s, Sim.newMind(), {}, 0.05); assert.ok(s.beds['10,10'].wet > 13);
+  assert.deepEqual([1, 8, 15, 22, 29].map(d => L.seasonOf({ mins: ((d - 1) * 24 + 12) * 60 })), ['spring', 'summer', 'autumn', 'winter', 'spring']);
+});
+
+test('a home saved before the stream was there loads with nothing and nobody left in it', () => {
+  const s = W.newWorld(); s.finds = { [`${STREAM},5`]: 'shell', '8,19': 'gem' }; Object.assign(s.folk[0], { x: STREAM, y: 9 }); s.animal.x = STREAM; s.animal.y = 20;
+  const t = W.load(W.save(s)); assert.deepEqual(t.finds, { '8,19': 'gem' }); for (const a of [t.animal, t.folk[0]]) { assert.ok(!W.blocked(t, a.x, a.y)); assert.ok(P.findPath(t, [a.x, a.y], [[8, 17]])); }
 });

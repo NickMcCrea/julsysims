@@ -49,6 +49,18 @@ export const ITEMS = {
   shopshelf: { name: 'Shelf',        fixed: true, w: 1, d: 1, opens: 'shop' },
   shopsign:  { name: 'Shop sign',    fixed: true, w: 1, d: 1 },
   bigpond:   { name: 'Village pond', fixed: true, w: 3, d: 2, uses: [USE.splash] },
+  oak:       { name: 'Oak tree',     fixed: true, w: 1, d: 1, faces: 1 },
+  birch:     { name: 'Birch tree',   fixed: true, w: 1, d: 1, faces: 1 },
+  hedge:     { name: 'Hedge',        fixed: true, w: 1, d: 1, faces: 2 },
+  rock:      { name: 'Mossy rock',   fixed: true, w: 1, d: 1, faces: 1 },
+  stump:     { name: 'Tree stump',   fixed: true, w: 1, d: 1, faces: 1 },
+  log:       { name: 'Old log',      fixed: true, w: 2, d: 1 },
+  well:      { name: 'Wishing well', fixed: true, w: 2, d: 2 },
+  washing:   { name: 'Washing line', fixed: true, w: 2, d: 1 },
+  barrow:    { name: 'Wheelbarrow',  fixed: true, w: 1, d: 1 },
+  crates:    { name: 'Apple crates', fixed: true, w: 1, d: 1 },
+  beehive:   { name: 'Beehive',      fixed: true, w: 1, d: 1 },
+  signpost:  { name: 'Signpost',     fixed: true, w: 1, d: 1 },
 };
 
 // What a cottage wants, in the order to suggest it.

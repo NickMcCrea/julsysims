@@ -12,7 +12,8 @@ Does it leave something pleasant to look forward to tomorrow? Not wanted: need b
 - `src/catalog.js`: every item, crop, find, floor and animal, as data. `src/world.js`: her plot, building, her store of furniture, the save.
   `src/village.js`: the village round it, which never changes and isn't saved. `src/life.js`: days, letters, finds, the shop, friendship, what neighbours say.
   `src/path.js`: finding the way. `src/sim.js`: time, walking, jobs, the garden growing. `src/goals.js`: the pink note. None of these draw or touch the page.
-- `src/view.js` draws the state and never changes it. `src/main.js` has the buttons, taps, drags and loop.
+- `src/view.js` draws the state and never changes it. `src/camera.js`: where we look from. `src/ground.js`: grass, earth, water and floors, painted once
+  in patches and kept. `src/houses.js`: outside walls and roofs, which lift when she goes in (or while she builds). `src/alive.js`: wind, weather, birds, smoke, shadows and light, none of it saved. `src/main.js` has the buttons, taps, drags and loop.
   `src/sprites.js` loads pictures, `src/audio.js` makes the sound.
 - `art/`: Blender scripts, one per sprite sheet. `kit.py` (shapes, palette, rendering) and `critter.py` (the animals) are shared.
 
@@ -24,7 +25,7 @@ turns by picking a different picture: `(turn + cam.rot) % 4`. Walls live on tile
 
 ## Art
 
-    bash tools/art.sh furniture        # or house, garden, village, westie, bunny, cat, bear, fox, icon; no name does all
+    bash tools/art.sh furniture        # or house, cottage, ground, nature, garden, village, westie, bunny, cat, bear, fox, icon; no name does all
 
 Change the script, never the `.webp`. `ONLY=bed` (furniture) or `ONLY=walk` (animals) does a quick partial sheet to look at:
 always finish with a full one. A whole animal takes a few minutes. Parts that meet must not overlap in the same plane (black specks).
@@ -33,6 +34,11 @@ always finish with a full one. A whole animal takes a few minutes. Parts that me
 - **New animal:** a line in `KINDS` in `art/critter.py`, a two-line script like `art/bunny.py`, then `ANIMALS` in the catalogue, and its files in `sw.js`.
 - **New neighbour:** a house in `village.js` and an entry in `folk` (`startLife` in `life.js`, and `load` for homes already saved). `HOUSE` and bed-choosing in `idea` (`sim.js`) assume one neighbour so far.
 - **New letter or thing to say:** a line in `LETTERS` or `CHAT` in `life.js`. Funny, warm, short.
+
+- **Sharpness:** `TILE` in `kit.py` is 256, but the game measures everything as if a tile were 160 (`sprites.js` scales each sheet). No sheet may pass 4096 pixels: some phones refuse it.
+- **Seasons:** a picture called `oak_autumn/0` replaces `oak/0` in autumn, if there is one. A season is seven village days, and rain is worked out from the day (`life.js`), so neither is saved.
+- **Ground:** grass, earth and snow are pictures that repeat. Blades are painted flat: lit ones turn to dark noise.
+- **House fronts** (`cottage.py`) need a `wall`, `wall2`, `window`, `door` and `corner` for each style in `HOUSES` (`village.js`).
 
 ## Checking
 
@@ -43,4 +49,6 @@ always finish with a full one. A whole animal takes a few minutes. Parts that me
 - After a touch, browsers send a click to whatever is now under the finger. The canvas cancels its touches so a menu that has just opened isn't clicked by them, and the first button pressed after a drag isn't lost.
 - Everything the note asks for needs its steps in `note` (`goals.js`): a new player should never have to guess what to tap. It always has a suggestion.
 - Check new things by tapping them where they're drawn, not only through the note: a tap that is dealt with must stop there (`useThing` returns true), or it goes on to mean "walk here" and cancels itself.
+- What is under a roof can't be seen or tapped: a tap on a shut house goes through `callAt` (`main.js`), and the finger points at its door. New scenery must never swallow a tap: only things with `uses` or `opens` count.
+- Drawing took about 7 ms a frame on a computer slowed down four times. `pace` in `camera.js` draws less finely if a phone can't keep up.
 - Phones only let sound start inside a tap: `unlock()` runs on every one.

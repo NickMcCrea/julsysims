@@ -25,6 +25,14 @@ function hiss(t, dur, vol, freq) {
   const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur);
 }
+let rain = null, chirp = 0;
+/** The sounds of outdoors: rain, as hard as wet says, and a bird now and then in the daytime. Call as often as you like. */
+export function outside(wet, day) {
+  if (!on || AC?.state !== 'running') return; const t = AC.currentTime;
+  if (!rain && wet > 0) { const s = AC.createBufferSource(), f = AC.createBiquadFilter(); s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 1500; rain = AC.createGain(); rain.gain.value = 0; s.connect(f); f.connect(rain); rain.connect(out); s.start(); }
+  rain?.gain.setTargetAtTime(wet * 0.13, t, 0.6);
+  if (day && wet < 0.2 && t > chirp) { if (chirp) { const n = 93 + Math.floor(Math.random() * 7); for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) tone(out, 'sine', n + (i % 2) * 3, t + i * 0.13, 0.09, 0.035, 4); } chirp = t + 4 + Math.random() * 9; }
+}
 const S = {
   tap: t => tone(out, 'sine', 76, t, 0.09, 0.25, 5), put: t => { tone(out, 'triangle', 52, t, 0.16, 0.6, -7); hiss(t, 0.06, 0.25, 900); }, take: t => tone(out, 'triangle', 55, t, 0.14, 0.4, 9),
   no: t => { tone(out, 'triangle', 53, t, 0.12, 0.35); tone(out, 'triangle', 50, t + 0.1, 0.16, 0.35); }, coins: t => [83, 88].forEach((n, i) => tone(out, 'square', n, t + i * 0.07, 0.2, 0.09)),

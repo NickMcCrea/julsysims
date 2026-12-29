@@ -5,7 +5,7 @@ import * as Sim from './sim.js';
 import * as L from './life.js';
 import * as View from './view.js';
 import { byType, SHOPKEEPER } from './village.js';
-import { loadSheets, icon, has } from './sprites.js';
+import { loadSheets, loadPictures, icon, has } from './sprites.js';
 import * as Snd from './audio.js';
 import { note, learning } from './goals.js';
 
@@ -54,7 +54,7 @@ function showLetter() {
   Snd.sfx('happy'); openCard('letter', el('p', 'say', `Dear ${safe(s.animal.name)},`), el('p', 'say', l.say), el('p', 'from', L.signed(s, l)), gift, btn('Lovely!', closeCard));
 }
 function showTalk(f, say = null, news = '') {
-  s.did.met = 1; const h = L.hearts(f), name = f.name;
+  s.did.met = 1; f.visited = s.day; const h = L.hearts(f), name = f.name;
   if (say === null) { if (f.favour) say = L.askFor(f); else { const c = L.chat(s, f); say = c.say; if (c.present) news = gifted(c.present); } }
   const card = [face(f.kind, name, `<small>${'❤️'.repeat(h)}${'🤍'.repeat(5 - h)}</small>`), el('p', 'say', say)]; if (news) card.push(el('p', 'news', news));
   if (L.canGive(s, f)) { const { want, n } = f.favour; card.push(btn(`Give ${n > 1 ? n + ' ' : ''}${GOODS[want].icon}`, () => { const r = L.doFavour(s, f); Snd.sfx('coins'); m.joyUntil = time + 3; showTalk(f, 'Oh, thank you! You’ve made my whole day.', `🪙 ${r.coins}${r.present ? '<br>' + gifted(r.present) : ''}`); })); }
@@ -116,8 +116,8 @@ function hint() {
 }
 let shown = '';
 function syncTop() {
-  const h = Math.floor(s.mins / 60 % 24), q = Math.floor(s.mins % 60 / 10) * 10, now = `${s.coins}|${h}|${q}|${speed}|${mode}`;
-  if (now !== shown) { shown = now; $('coins').textContent = s.coins; $('clock').textContent = `Day ${Math.floor(s.mins / 1440) + 1} · ${h % 12 || 12}:${String(q).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; $('speed').textContent = building() ? '⏸' : speed === 1 ? '▶' : '⏩'; }
+  const h = Math.floor(s.mins / 60 % 24), q = Math.floor(s.mins % 60 / 10) * 10, now = `${s.coins}|${h}|${q}|${speed}|${mode}|${L.raining(s) > 0}`;
+  if (now !== shown) { shown = now; $('coins').textContent = s.coins; $('clock').textContent = `${L.raining(s) > 0 ? L.seasonOf(s) === 'winter' ? '🌨️' : '🌧️' : { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' }[L.seasonOf(s)]} Day ${Math.floor(s.mins / 1440) + 1} · ${h % 12 || 12}:${String(q).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; $('speed').textContent = building() ? '⏸' : speed === 1 ? '▶' : '⏩'; }
   const w = step ? `${step.icon} ${step.text}` : '', how = step?.say ?? '';
   if ($('wish').dataset.now !== w + how) { $('wish').dataset.now = w + how; $('wish').replaceChildren(w, el('small', '')); $('wish').lastChild.textContent = how; $('wish').hidden = !w; }
   const look = learning(s) && step?.at?.el ? document.querySelector(step.at.el) : null; for (const e of document.querySelectorAll('.look')) if (e !== look) e.classList.remove('look'); look?.classList.add('look');
@@ -144,9 +144,18 @@ function takeMe() {
   if (a.folk) ask({ kind: 'visit', open: 'talk', who: a.folk }); else if (a.item) useThing(a.item, innerWidth / 2, innerHeight / 2);
   else if (a.bed) { const [x, y] = a.bed.split(',').map(v => +v + 0.5); follow = false; View.lookAt(x, y); tapBed(a.bed, innerWidth / 2, innerHeight * 0.45); }
 }
+/** A house with its roof on has been tapped: the shop serves her, a neighbour who's in comes to the door, and anywhere else she goes inside. */
+function callAt(h) {
+  if (h.id === 'shop') return visit('shop');
+  const f = s.folk.find(f => h.tiles.has(W.key(f.x, f.y))); if (f) return ask({ kind: 'visit', open: 'talk', who: f.kind });
+  if (!h.door) return no('It needs a doorway first');
+  if (h.id === 'next') { toast(`${s.folk[0].name}’s out and about`); return ask({ kind: 'go', x: h.door.outside[0], y: h.door.outside[1] }); }
+  const [dx, dy] = h.door.inside, near = [...h.tiles].map(k => k.split(',').map(Number)).filter(t => !W.blocked(s, ...t)).sort((a, b) => Math.hypot(a[0] - dx, a[1] - dy) - Math.hypot(b[0] - dx, b[1] - dy))[0];
+  if (near) { ask({ kind: 'go', x: near[0], y: near[1] }); View.float('🏠', h.door.at[0], h.door.at[1], 1.2); }
+}
 function tap(px, py, touch = false) {
   if (!$('menu').hidden) return hideMenu();
-  const [x, y] = View.toMap(px, py).map(Math.floor), bed = View.pick(s, px, py, b => b.bed)?.bed ?? (W.key(x, y) in s.beds ? W.key(x, y) : null);
+  const [x, y] = View.toMap(px, py).map(Math.floor), shut = building() ? null : View.houseAt(s, px, py), bed = View.pick(s, px, py, b => b.bed)?.bed ?? (!shut && W.key(x, y) in s.beds ? W.key(x, y) : null);
   if (!building()) {
     if (View.pointerHit(px, py, 30)) return takeMe();       // the pointing finger or arrow is a button too
     // She is often standing right in front of what she's wanted for: only a tap on nothing else counts as a tap on her.
@@ -154,13 +163,14 @@ function tap(px, py, touch = false) {
     if (who === 'her') { Snd.sfx('happy'); View.float('💗', ...(m.at ?? [s.animal.x, s.animal.y]).map(v => v + 0.5), 1.2); if (!m.doing) { m.joyUntil = time + 2; m.facing = (4 - View.cam.rot) % 4; } return; }
     if (who) return who === 'shop' ? visit('shop') : ask({ kind: 'visit', open: 'talk', who });
     if (find) { const [fx, fy] = find.split(',').map(Number); return ask({ kind: 'find', x: fx, y: fy }); }
-    if (bed) return tapBed(bed, px, py);
-    const it = View.pickItem(s, px, py); if (it && useThing(it, px, py)) return;
+    if (bed && !shut) return tapBed(bed, px, py);
+    if (shut) return callAt(shut);
+    const it = View.pickItem(s, px, py, true); if (it && useThing(it, px, py)) return;
     if (View.pointerHit(px, py, 48)) return takeMe();
     // A near miss on somebody, or on something that matters, still counts: thumbs are wide.
     for (const [i, j] of [[0, -14], [14, 0], [-14, 0], [0, 14]]) {
       const near = View.whoAt(s, m, minds, px + i, py + j, time); if (near === 'shop') return visit('shop'); if (near && near !== 'her') return ask({ kind: 'visit', open: 'talk', who: near });
-      const by = View.pickItem(s, px + i, py + j); if (by && ITEMS[by.type].opens && useThing(by, px, py)) return;
+      const by = View.pickItem(s, px + i, py + j, true); if (by && ITEMS[by.type].opens && useThing(by, px, py)) return;
     }
     // Somewhere she can't stand: go as near as she can.
     let best = null; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!W.blocked(s, x + i, y + j) && (!best || i * i + j * j < best[2])) best = [x + i, y + j, i * i + j * j];
@@ -280,10 +290,10 @@ $('begin').onclick = () => { Snd.unlock(); s = W.newWorld(ME, $('name').value.tr
 function react(e) {
   const a = s.animal;
   if (e.what === 'cant-reach') no(`${a.name} can’t get there`); else if (e.what === 'poor') no('Not enough coins for seeds'); else if (e.what === 'hungry-basket') no(`Needs ${e.n} veg from the garden`);
-  else if (e.what === 'picked') { View.float(`${CROPS[e.crop].icon} +${e.n}`, e.x + 0.5, e.y + 0.5, 0.6); Snd.sfx('pick'); }
+  else if (e.what === 'picked') { View.float(`${CROPS[e.crop].icon} +${e.n}`, e.x + 0.5, e.y + 0.5, 0.9); View.hop(e.crop, e.x, e.y); Snd.sfx('pick'); }
   else if (e.what === 'found') { View.float(`${FINDS[e.find].icon} +1`, e.x + 0.5, e.y + 0.5, 0.9); Snd.sfx('pick'); if (e.first) { m.joyUntil = time + 2.5; toast(`${FINDS[e.find].name}! ${FINDS[e.find].about}`); } }
   else if (e.what === 'visit') { if (e.open === 'mail') showLetter(); else if (e.open === 'shop') showShop(); else talkTo(s.folk.find(f => f.kind === e.who)); }
-  else if (e.what === 'morning') { View.changed(); toast(s.mail ? 'Good morning! There’s post for you' : 'Good morning! Something’s new in the village'); }
+  else if (e.what === 'morning') { View.changed(); toast(L.turned(s) ? { spring: '🌸 Spring is here!', summer: '☀️ It’s summer!', autumn: '🍂 Autumn has come to the village', winter: '❄️ It snowed in the night!' }[L.seasonOf(s)] : s.mail ? 'Good morning! There’s post for you' : 'Good morning! Something’s new in the village'); }
   else if (e.what === 'start') { if (e.job.kind === 'garden') Snd.sfx(e.job.what === 'water' ? 'water' : 'dig'); }
   else if (e.what === 'done') { View.float('✨', a.x + 0.5, a.y + 0.5); Snd.sfx('happy'); m.joyUntil = time + 2; }
   if (mode === 'bag' && ['picked', 'found', 'done'].includes(e.what)) fillTray();
@@ -300,9 +310,10 @@ function plan() {
 }
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  const dt = Math.min(0.05, (now - last) / 1000); View.pace((now - last) / 1000); last = now; time += dt;
   if (s) {
     if (playing) step = guide();
+    if (playing) Snd.outside(building() || L.seasonOf(s) === 'winter' ? 0 : L.raining(s), L.hourOf(s) > 6 && L.hourOf(s) < 19);
     if (playing && !building() && !cardOpen()) for (const e of Sim.step(s, m, minds, dt, speed)) react(e);
     if (playing && follow && !building()) View.chase(...(m.at ?? [s.animal.x, s.animal.y]).map(v => v + 0.5), dt);
     View.render(s, m, minds, { plan: playing ? plan() : null, carry, grid: playing && building(), point: playing && learning(s) && $('menu').hidden && !cardOpen() && step?.at && !step.at.el ? step.at : null, jobs: [...(m.doing ? [m.doing.job] : []), ...m.jobs], time, dt }); if (playing) syncTop();
@@ -311,8 +322,9 @@ function frame(now) {
 }
 addEventListener('resize', View.resize);
 
-const sheets = ['house', 'furniture', 'garden', 'village', ...Object.keys(ANIMALS)]; let got = 0;
-try { await loadSheets(sheets, () => { $('loading').textContent = `Unpacking… ${++got}/${sheets.length}`; }); $('loading').hidden = true; } catch { $('loading').textContent = 'Couldn’t load the pictures. Check your connection and reload.'; throw new Error('sprites did not load'); }
+let got = 0;
+const sheets = ['house', 'furniture', 'garden', 'village', 'nature', 'cottage', ...Object.keys(ANIMALS)], whole = ['ground_grass', 'ground_autumn', 'ground_winter', 'ground_dirt', 'roof'], all = sheets.length + whole.length, one = () => { $('loading').textContent = `Unpacking… ${++got}/${all}`; }
+try { await Promise.all([loadSheets(sheets, one), loadPictures(whole, one)]); $('loading').hidden = true; } catch { $('loading').textContent = 'Couldn’t load the pictures. Check your connection and reload.'; throw new Error('sprites did not load'); }
 View.resize(); View.frameHome(); s = W.newWorld(); $('name').value = NAME; $('me').append(icon(`${ME}:idle0/0`, 150)); pickWho(); showTitle(); requestAnimationFrame(frame);
 // For tools/shot.mjs and poking about in the console.
 window.game = { ITEMS, stay: () => { follow = false; }, shop: byType('counter').id, get s() { return s; }, get m() { return m; }, get step() { return step; }, get minds() { return minds; }, View, Sim, W, L, setMode, choose, whileAway: h => { s.saved = Date.now() - h * 60000; return Sim.whileAway(s, Date.now()); } };

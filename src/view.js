@@ -1,52 +1,18 @@
-// Draws the world. It only reads the state, never changes it.
-//
-// "View" coordinates are map coordinates after the quarter-turn of the camera: view x runs right and down the
-// screen, view y left and down. Tile x,y covers x..x+1, y..y+1.
-import { LOT, MAP, ITEMS, GOODS } from './catalog.js';
+// Draws the world. It only reads the state, never changes it. The painted ground is in ground.js, the outsides of the
+// houses in houses.js, everything that moves by itself in alive.js, and where we're looking from in camera.js.
+import { MAP, LOT, ITEMS, GOODS } from './catalog.js';
 import { sides, key, tilesOf, middle, stage, footprint, itemById, allItems, FACING } from './world.js';
-import { V, SHOPKEEPER } from './village.js';
-import { canGive } from './life.js';
+import { V, SHOPKEEPER, STREAM } from './village.js';
+import { canGive, seasonOf, raining, hourOf, dayOf } from './life.js';
+import { cam, cw, ch, dpr, toView, viewToScreen, toScreen, toMap } from './camera.js';
+import { drawGround, covered, LONG } from './ground.js';
+import * as Air from './alive.js';
+import * as Homes from './houses.js';
 import * as Spr from './sprites.js';
+export { cam, resize, pace, frameHome, toScreen, toMap, pan, zoomAt, lookAt, chase, lookHome, spin } from './camera.js';
 
-const canvas = document.getElementById('c'), c = canvas.getContext('2d');
-export const cam = { x: 7.5, y: 7.2, zoom: 1, rot: 0, walls: 'cut' };
+const canvas = document.getElementById('c'), c = canvas.getContext('2d', { alpha: false });
 const { w: W, h: H } = MAP;
-let cw = 0, ch = 0, dpr = 1;
-
-export function resize() {
-  dpr = Math.min(3, devicePixelRatio || 1); cw = innerWidth; ch = innerHeight;
-  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
-}
-/** Start zoomed so the whole cottage fits the screen. */
-export function frameHome() { cam.zoom = Math.max(0.3, Math.min(0.85, cw / 1010, ch / 900)); cam.x = 6.9; cam.y = 6.3; }
-
-// ---------- map <-> screen ----------
-const toView = (x, y, r = cam.rot) => r === 0 ? [x, y] : r === 1 ? [y, W - x] : r === 2 ? [W - x, H - y] : [H - y, x];
-const fromView = (x, y, r = cam.rot) => r === 0 ? [x, y] : r === 1 ? [W - y, x] : r === 2 ? [W - x, H - y] : [y, H - x];
-function viewToScreen(vx, vy, up = 0) {
-  const [ox, oy] = toView(cam.x, cam.y), T = Spr.TILE * cam.zoom, dx = vx - ox, dy = vy - oy;
-  return [cw / 2 + (dx - dy) * T / 2, ch * 0.45 + (dx + dy) * T / 4 - up * Spr.UP * cam.zoom];
-}
-export const toScreen = (x, y, up = 0) => viewToScreen(...toView(x, y), up);
-export function toMap(px, py) {
-  const [ox, oy] = toView(cam.x, cam.y), T = Spr.TILE * cam.zoom, a = (px - cw / 2) / (T / 2), b = (py - ch * 0.45) / (T / 4);
-  return fromView(ox + (a + b) / 2, oy + (b - a) / 2);
-}
-export function pan(dx, dy) {
-  const [x0, y0] = toMap(0, 0), [x1, y1] = toMap(-dx, -dy);
-  cam.x = Math.max(0, Math.min(W, cam.x + x1 - x0)); cam.y = Math.max(0, Math.min(H, cam.y + y1 - y0));
-}
-export function zoomAt(k, px, py) {
-  const a = toMap(px, py); cam.zoom = Math.max(0.28, Math.min(1.7, cam.zoom * k)); const b = toMap(px, py);
-  cam.x = Math.max(0, Math.min(W, cam.x + a[0] - b[0])); cam.y = Math.max(0, Math.min(H, cam.y + a[1] - b[1]));
-}
-export function lookAt(x, y) { cam.x = x; cam.y = y; }
-/** Glide after her: call every frame. */
-export function chase(x, y, dt) { const k = 1 - Math.exp(-dt * 4); cam.x += (x - cam.x) * k; cam.y += (y - cam.y) * k; }
-/** Back to her own plot, for building, unless it is already in view. */
-export function lookHome() { if (cam.x > LOT.w || cam.y > LOT.h) { cam.x = 6.9; cam.y = 6.3; } }
-export const spin = d => { cam.rot = (cam.rot + d + 4) % 4; };
-
 // ---------- what stands where ----------
 // Each standing thing is a box on the ground, { x0,y0,x1,y1 } in view coordinates, with a picture. Drawn back to front.
 
@@ -57,11 +23,14 @@ function edgeBox(e) {
 }
 const centre = t => { const v = toView(t[0] + 0.5, t[1] + 0.5); return v[0] + v[1]; };
 
+/** What is under a roof just now, as tiles, and the houses themselves. */
+let shut = new Set(), homes = [], season = 'summer';
 function gather(s, carry) {
-  const out = [], posts = new Map();
+  const out = Homes.standIns(homes), posts = new Map(), away = it => tilesOf(it).every(t => shut.has(key(...t)));
   const floorAt = t => s.floors[key(...t)] ?? V.floors[key(...t)];
   for (const [e, type] of [...Object.entries(V.edges), ...Object.entries(s.edges)]) {
     if (type === 'fence') { if (!s.edges[e]) { const box = edgeBox(e); out.push({ ...box, pic: `fence/${box.along}` }); } continue; }
+    if (Homes.edgeOf(e, shut)) continue;
     // Cut a wall down when there is a room behind it to look into.
     const [a, b] = sides(e), behind = centre(a) < centre(b) ? a : b;
     const low = cam.walls === 'low' || (cam.walls === 'cut' && floorAt(behind) && floorAt(behind) !== 'path');
@@ -71,17 +40,22 @@ function gather(s, carry) {
     for (const p of [key(x, y), k === 'n' ? key(x + 1, y) : key(x, y + 1)]) posts.set(p, posts.get(p) || !low);
   }
   for (const [p, tall] of posts) { const [vx, vy] = toView(...p.split(',').map(Number)); out.push({ x: vx, y: vy, x0: vx - 0.06, x1: vx + 0.06, y0: vy - 0.06, y1: vy + 0.06, pic: tall ? 'post' : 'post_low' }); }
-  for (const it of allItems(s)) if (it !== carry && !ITEMS[it.type].flat) out.push(itemBox(it, it.type === 'mailbox' && s.mail ? 'mailbox_full' : it.type));
-  for (const [k, b] of Object.entries(s.beds)) if (b.crop) { const [x, y] = k.split(',').map(Number); out.push({ ...tileBox(x, y), pic: `${b.crop}/${stage(b)}`, bed: k }); }
-  for (const [x, y, pic] of WOODS) out.push({ ...tileBox(x, y), pic });
+  for (const it of allItems(s)) if (it !== carry && !ITEMS[it.type].flat && !away(it)) out.push(itemBox(it, it.type === 'mailbox' && s.mail ? 'mailbox_full' : it.type));
+  for (const [k, b] of Object.entries(s.beds)) if (b.crop) { const [x, y] = k.split(',').map(Number); out.push({ ...tileBox(x, y), pic: `${b.crop}/${stage(b)}`, bed: k, sway: 2.2 }); }
+  for (const [x, y, type] of WOODS) out.push({ ...tileBox(x, y), pic: dressed(type), sway: SWAY[type] });
+  for (const y of [16.94, 19.06]) { const [vx, vy] = toView(STREAM + 0.5, y), q = cam.rot % 2; out.push({ x: vx, y: vy, x0: vx - (q ? 0.05 : 0.7), x1: vx + (q ? 0.05 : 0.7), y0: vy - (q ? 0.7 : 0.05), y1: vy + (q ? 0.7 : 0.05), pic: `rail/${cam.rot}` }); }
   return backToFront(out);
 }
 function tileBox(x, y, inset = 0.1) { const [vx, vy] = toView(x + 0.5, y + 0.5), h = 0.5 - inset; return { x: vx, y: vy, x0: vx - h, x1: vx + h, y0: vy - h, y1: vy + h }; }
-export function picOf(type, turn) { const f = ITEMS[type]?.faces ?? 4; return f === 0 ? type : `${type}/${f === 1 ? 0 : (turn + cam.rot) % 4}`; }
+export function picOf(type, turn) { const f = ITEMS[type]?.faces ?? 4; return f === 0 ? type : `${type}/${f === 1 ? 0 : (turn + cam.rot) % f}`; }
+/** The picture of something that grows, as it is at this time of year. */
+function dressed(type, turn = 0) { const p = picOf(type, turn), q = p.replace('/', `_${season}/`); return Spr.has(q) ? q : p; }
+// How much each kind of plant moves in the wind.
+const SWAY = { appletree: 0.8, oak: 0.6, birch: 1.3, pine: 0.7, bush: 0.9, flowers: 2.4, hedge: 0 };
 function itemBox(it, pic = it.type) {
   const ts = tilesOf(it), a = toView(ts[0][0], ts[0][1]), z = ts[ts.length - 1], b = toView(z[0] + 1, z[1] + 1), i = 0.08;
   const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, x0: x0 + i, x1: x1 - i, y0: y0 + i, y1: y1 - i, pic: picOf(pic, it.turn), item: it };
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, x0: x0 + i, x1: x1 - i, y0: y0 + i, y1: y1 - i, pic: pic in SWAY ? dressed(pic, it.turn) : picOf(pic, it.turn), item: it, sway: SWAY[pic] };
 }
 
 /** 1 if a must be drawn before b, -1 after, 0 if they can't overlap. */
@@ -99,18 +73,18 @@ function backToFront(list) {
 
 // scenery: always the same, worked out once
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const WOODS = []; for (let i = 0; i < 120; i++) {
+const WOODS = []; for (let i = 0; i < 190; i++) {
   // a ring of woodland just outside the village, thick enough to hide that the world stops there
   const side = i % 4, out = 1.2 + rnd() * 5, along = rnd(), x = side === 0 ? -out - 1 : side === 1 ? W + out : along * W, y = side === 2 ? -out - 1 : side === 3 ? H + out : along * H;
-  if (x > -9 && y > 16 && y < 19.5 && (x < 0 || x > W)) continue;      // the lane goes on
-  WOODS.push([x, y, (rnd() < 0.62 ? 'pine' : rnd() < 0.5 ? 'appletree' : 'bush') + '/0']); }
-const TUFTS = []; for (let i = 0; i < 700; i++) TUFTS.push([rnd() * (W + 14) - 7, rnd() * (H + 14) - 7, ['tuft', 'tuft2', 'tuft', 'daisies'][Math.floor(rnd() * 4)]]);
+  if (y > 16 && y < 19.5 && (x < 0 || x > W)) continue;                // the lane goes on
+  if (Math.abs(x - STREAM) < 1.6) continue;                            // and so does the stream
+  WOODS.push([x, y, ['pine', 'pine', 'oak', 'birch', 'pine', 'appletree', 'bush', 'oak'][Math.floor(rnd() * 8)]]); }
 
 let cache = { sig: '', list: [] };
 let changes = 0; export const changed = () => { changes++; };
 function standing(s, carry) {
   let ripeness = ''; for (const b of Object.values(s.beds)) if (b.crop) ripeness += stage(b);
-  const sig = `${changes}|${cam.rot}|${cam.walls}|${carry?.id}|${ripeness}|${s.items.length}|${s.mail}`;
+  const sig = `${changes}|${season}|${homes.map(h => h.id + (Homes.liftOf(h) ? 1 : 0))}|${cam.rot}|${cam.walls}|${carry?.id}|${ripeness}|${s.items.length}|${s.mail}`;
   if (sig !== cache.sig) cache = { sig, list: gather(s, carry) };
   return cache.list;
 }
@@ -137,45 +111,79 @@ function label(x, y, text) {
 }
 
 export function render(s, m, minds, { plan = null, carry = null, grid = false, point = null, jobs = [], time = 0, dt = 0 } = {}) {
-  const Z = cam.zoom, at = (x, y, up) => toScreen(x, y, up), on = (p, pad = 220 * Z + 60) => p[0] > -pad && p[1] > -pad && p[0] < cw + pad && p[1] < ch + pad;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingQuality = 'high';
-  c.fillStyle = '#8fcf7c'; c.fillRect(0, 0, cw, ch);
-  diamond(0, 0, W, H, '#9ad683'); diamond(0, 0, LOT.w, LOT.h, '#a5dd8c'); diamond(-12, 17, 0, 19, '#e3d3ae'); diamond(W, 17, W + 12, 19, '#e3d3ae');
-  for (let y = 0; y < LOT.h; y++) for (let x = y % 2; x < LOT.w; x += 2) if (on(at(x + 0.5, y + 0.5))) diamond(x, y, x + 1, y + 1, grid ? '#96d17c' : '#a0d987');
-  for (const [x, y, pic] of TUFTS) { if (s.floors[key(Math.floor(x), Math.floor(y))] || V.floors[key(Math.floor(x), Math.floor(y))] || (key(Math.floor(x), Math.floor(y)) in s.beds)) continue; const p = at(x, y); if (on(p, 40)) Spr.draw(c, pic, ...p, Z); }
-  for (const [k, f] of [...Object.entries(V.floors), ...Object.entries(s.floors)]) { const [x, y] = k.split(',').map(Number), p = at(x + 0.5, y + 0.5); if (on(p)) { const n = `floor_${f}/${cam.rot % 2}`; Spr.draw(c, Spr.has(n) ? n : `floor_${f}/0`, ...p, Z); } }
+  const Z = cam.zoom, at = (x, y, up) => toScreen(x, y, up), on = (p, pad = 260 * Z + 60) => p[0] > -pad && p[1] > -pad && p[0] < cw + pad && p[1] < ch + pad;
+  const rain = grid ? 0 : raining(s), now = Air.sky(hourOf(s), rain), day = now.sun > 0.4, me = m.at ?? [s.animal.x, s.animal.y], moving = !!m.doing && !m.doing.busy && m.way.length > 0;
+  season = seasonOf(s); homes = Homes.houses(s, changes);
+  // Her own house opens when she's in it or about to be, and while it is being built or decorated. Any other opens for her as she goes in.
+  const mine = [s.animal.x, s.animal.y], end = m.way.at(-1);
+  Homes.lift(homes, h => (grid && h.id.startsWith('home')) || h.tiles.has(key(...mine)) || (end && h.tiles.has(key(...end)) && !!h.door && Math.hypot(h.door.outside[0] - me[0], h.door.outside[1] - me[1]) < 1.6), dt); shut = Homes.hidden(homes);
+  const under = it => tilesOf(it).every(t => shut.has(key(...t)));
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  drawGround(c, s, season, changes); Air.drawWater(c, time, rain, season);
+  if (grid) for (let y = 0; y < LOT.h; y++) for (let x = y % 2; x < LOT.w; x += 2) if (!s.floors[key(x, y)] && on(at(x + 0.5, y + 0.5), 60)) diamond(x, y, x + 1, y + 1, 'rgba(255,255,255,.16)');
+  for (const [x, y, n] of LONG) { const p = at(x, y); if (!on(p, 40) || covered(x, y)) continue; const d = Math.hypot(me[0] + 0.5 - x, me[1] + 0.5 - y), t = `${n}_${season}/0`; Spr.drawLeaning(c, Spr.has(t) ? t : n + '/0', ...p, Z, Air.breeze(x, y, time, 3.4) + (d < 0.8 ? (x > me[0] + 0.5 ? 0.35 : -0.35) * (0.8 - d) : 0)); }
   for (const k in s.beds) { const [x, y] = k.split(',').map(Number); Spr.draw(c, s.beds[k].wet > 0 ? 'soil_wet' : 'soil_dry', ...at(x + 0.5, y + 0.5), Z); }
-  for (const it of allItems(s)) if (ITEMS[it.type].flat && it !== carry) Spr.draw(c, it.type, ...itemAtScreen(it), Z);
+  for (const it of allItems(s)) if (ITEMS[it.type].flat && it !== carry && !under(it)) Spr.draw(c, it.type, ...itemAtScreen(it), Z);
   for (const [k, f] of Object.entries(s.finds)) { const p = findSpot(k); if (on(p)) { Spr.draw(c, f + '/0~', ...p, Z); Spr.draw(c, f + '/0', p[0], p[1] - Math.max(0, Math.sin(time * 2.4 ) - 0.6) * 9 * Z, Z * 1.35); } }
 
   const list = standing(s, carry);
-  for (const b of list) if (Spr.has(b.pic + '~')) { const p = viewToScreen(b.x, b.y); if (on(p)) Spr.draw(c, b.pic + '~', ...p, Z); }
-  if (grid) drawPlanGround(plan);
+  // Shadows stretch out along the ground as the sun gets low: the same picture, pulled along the way the light falls.
+  const L = now.long - 1, dx = -0.465 * L, dy = -0.885 * L, a = 1 - 0.465 * dx, b2 = -0.885 * dx, c2 = -0.465 * dy, d2 = 1 - 0.885 * dy, S = [(a - b2 - c2 + d2) / 2, (a + c2 - b2 - d2) / 4, a - c2 + b2 - d2, (a + b2 + c2 + d2) / 2];
+  c.globalAlpha = now.shade;
+  for (const b of list) {
+    if (b.house) { const q = Homes.shadowOf(Homes.boxOf(b.house.rects[b.part]), Math.min(1.7, now.long)); c.fillStyle = 'rgba(41,31,77,.3)'; c.beginPath(); q.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.fill(); continue; }
+    const t = Spr.has(b.pic + '~') ? b.pic + '~' : b.pic.replace(/_(spring|autumn|winter)/, '') + '~'; if (!Spr.has(t)) continue; const p = viewToScreen(b.x, b.y); if (!on(p)) continue;
+    const inn = b.item && ITEMS[b.item.type].uses && homes.some(h => h.tiles.has(key(b.item.x, b.item.y)));
+    if (L > 0.03 && !inn) { c.save(); c.translate(...p); c.transform(...S, 0, 0); Spr.draw(c, t, 0, 0, Z); c.restore(); } else Spr.draw(c, t, ...p, Z);
+  }
+  c.globalAlpha = 1; if (grid) drawPlanGround(plan);
+  Air.drawBirds(c, time, dt, [[me[0] + 0.5, me[1] + 0.5], ...s.folk.map(f => (minds[f.kind]?.at ?? [f.x, f.y]).map(v => v + 0.5))], day && rain < 0.3);
 
   // Everybody goes in just after the last thing that is behind them.
-  const folk = everyone(s, m, minds, time), after = new Map();
+  const folk = everyone(s, m, minds, time), after = new Map(), her = folk[0], herAt = viewToScreen(her.x, her.y, 0.5);
   for (const b of folk) {
-    let i = b.on ? list.findIndex(q => q.item === b.on) : -1; if (!b.on) list.forEach((q, j) => { if (order(q, b) === 1) i = j; });
+    let i = b.on ? list.findIndex(q => q.item === b.on) : -1; if (!b.on) list.forEach((q, j) => { if (order(q, b) === 1) i = j; }); if (b === her) her.after = i;
     after.set(i, [...(after.get(i) ?? []), b]);
     if (!b.on) { const [px, py] = viewToScreen(b.x, b.y); c.fillStyle = 'rgba(41,31,77,.24)'; c.beginPath(); c.ellipse(px, py, 34 * Z, 18 * Z, 0, 0, 7); c.fill(); }
   }
-  const drawFolk = i => after.get(i)?.sort((a, b) => a.x + a.y - b.x - b.y).forEach(b => Spr.draw(c, b.pic, ...viewToScreen(b.x, b.y, b.up), Z));
+  if (moving) footsteps(me, m, time);
+  const drawFolk = i => after.get(i)?.sort((a, b) => a.x + a.y - b.x - b.y).forEach(b => Spr.draw(c, b.pic, ...viewToScreen(b.x, b.y, b.up), Z)), smoke = [], hour = hourOf(s), lit = now.dark * (hour > 22.6 || hour < 5.5 ? 0.35 : 1);
   drawFolk(-1);
-  list.forEach((b, i) => { const p = viewToScreen(b.x, b.y); if (on(p)) Spr.draw(c, b.pic, ...p, Z); drawFolk(i); });
+  list.forEach((b, i) => {
+    const p = viewToScreen(b.x, b.y);
+    // Anything tall in front of her goes thin, so she can never be lost behind it.
+    const tall = b.house || b.sway < 2, over = tall && i > her.after && (b.house ? Homes.overHouse(b.house, b.part, ...herAt) : Math.abs(p[0] - herAt[0]) < 130 * Z && Spr.hit(b.pic, ...p, Z, ...herAt)), id = b.house ? b.house.id + b.part : b.item?.id ?? `${b.x},${b.y}`, was = thin.get(id) ?? 1;
+    const see = tall ? was + ((over ? 0.38 : 1) - was) * Math.min(1, dt * 7) : 1; if (tall) { if (see > 0.99) thin.delete(id); else thin.set(id, see); }
+    if (b.house) { if (on(p, 900 * Z)) { const q = Homes.drawHouse(c, b.house, b.part, season, { alpha: see > 0.99 ? 1 : see, lit }); if (q.smoke) smoke.push(q.smoke); } }
+    else if (on(p)) {
+      c.globalAlpha = see > 0.99 ? 1 : see; let lean = b.sway && !grid ? Air.breeze(b.x, b.y, time, b.sway) : 0;
+      const d = b.sway ? Math.hypot(b.x - her.x, b.y - her.y) : 9; if (lean && moving && d < 1.05) { lean += Math.sin(time * 26) * 0.03 * Math.min(2, b.sway); if (d < 1 && Math.random() < dt * 5) Air.rustle(...(b.item ? [b.item.x + 0.5, b.item.y + 0.5] : [me[0] + 0.5, me[1] + 0.5]), 0.9, LEAVES[season]); }
+      if (lean) Spr.drawLeaning(c, b.pic, ...p, Z, lean); else Spr.draw(c, b.pic, ...p, Z); c.globalAlpha = 1;
+    }
+    drawFolk(i);
+  });
+  for (const h of homes) { const l = Homes.liftOf(h); if (l > 0 && l < 1) h.rects.forEach((r, i) => Homes.drawHouse(c, h, i, season, { alpha: 1 - l, up: l * 90, lit })); }
   if (plan?.item) { const p = middleScreen(plan.item); c.globalAlpha = plan.ok ? 0.85 : 0.45; Spr.draw(c, picOf(plan.item.type, plan.item.turn), ...p, Z); c.globalAlpha = 1; label(p[0], p[1] + 30 * Z + 14, plan.ok ? plan.where : plan.why); }
 
-  if (!grid) daylight(s);
+  Air.drawBits(c, dt); if (!grid) for (const p of smoke) Air.drawSmoke(c, p, time);
+  if (day && season !== 'winter' && rain < 0.2 && !grid) Air.drawButterflies(c, time);
+  if (!grid) {
+    Air.drawClouds(c, time, now.sun * (day ? 1 : 0)); Air.drawMist(c, time, Math.max(0, 1 - Math.abs(hour - 7) / 2) * (0.4 + 0.6 * (dayOf(s) % 3 === 0)) + rain * 0.2);
+    Air.drawLight(c, now, lamps(s, lit)); if (season !== 'winter' && rain < 0.2) Air.drawFireflies(c, time, hour > 12 ? now.dark : 0); Air.drawAir(c, time, season, rain, day);
+  }
+  // A twinkle on everything there is to pick up, which shows even when a roof or a tree is in the way.
+  for (const k in s.finds) { const p = findSpot(k), q = (time * 0.55 + k.length * 0.3 + parseInt(k) * 0.37) % 1.4; if (on(p, 20) && q < 0.6) twinkle(p[0] + 9 * Z, p[1] - 26 * Z, Math.sin(q / 0.6 * Math.PI) * (13 * Z + 3)); }
   // what each bed wants: water, or picking
   for (const [k, b] of Object.entries(s.beds)) {
     const done = b.crop && stage(b) === 2, [x, y] = k.split(',').map(Number), coming = jobs.some(j => j.kind === 'garden' && j.x === x && j.y === y);
     if (coming || done || (b.crop && b.wet <= 0)) marker(...at(x + 0.5, y + 0.5, { tomato: 1.25, sunflower: 1.35 }[b.crop] && stage(b) ? 1.35 : 0.7), coming ? '🐾' : done ? '🧺' : '💧', time + x);
   }
-  if (!grid) { for (const [x, y, name] of PLACES) label(...at(x, y), name(s)); for (const b of folk) if (b.name) { const p = viewToScreen(b.x, b.y); label(p[0], p[1] + 16, b.name); } }
+  if (!grid) { for (const [x, y, name] of PLACES) { const p = at(x, y); if (!folk.some(b => b.name && Math.abs(viewToScreen(b.x, b.y)[0] - p[0]) < 90 && Math.abs(viewToScreen(b.x, b.y)[1] + 16 - p[1]) < 22)) label(...p, name(s)); } for (const b of folk) if (b.name) { const p = viewToScreen(b.x, b.y); label(p[0], p[1] + 16, b.name); } }
   pointer = null;
   // thoughts and floating words sit over the evening light
   for (const b of folk) if (b.thought) bubble(...viewToScreen(b.x, b.y, b.up + (b.pic.includes('sleep') ? 0.9 : 1.32)), b.thought);
   if (point) {
-    const who = point.folk && folk.find(b => b.who === point.folk), want = who ? viewToScreen(who.x, who.y, 0.45) : point.item ? itemAtScreen(point.item) : point.find ? findSpot(point.find) : at(...point.bed.split(',').map(v => +v + 0.5), 0.1);
+    const who = point.folk && folk.find(b => b.who === point.folk), away = point.folk && !who && s.folk.find(f => f.kind === point.folk), want = who ? viewToScreen(who.x, who.y, 0.45) : away ? doorFor(away.x, away.y) ?? at(away.x + 0.5, away.y + 0.5) : point.item ? doorFor(point.item.x, point.item.y) ?? itemAtScreen(point.item) : point.find ? findSpot(point.find) : at(...point.bed.split(',').map(v => +v + 0.5), 0.1);
     // Too far off to see: an arrow at the edge of the screen shows which way.
     const spot = [Math.max(34, Math.min(cw - 74, want[0])), Math.max(190, Math.min(ch - 190, want[1]))], far = Math.hypot(want[0] - spot[0], want[1] - spot[1]) > 8; pointer = far ? spot : [spot[0] + 5, spot[1] + 28];
     if (far) { c.save(); c.translate(...spot); c.fillStyle = '#ffc93c'; c.strokeStyle = '#fffdf8'; c.lineWidth = 5; c.rotate(Math.atan2(want[1] - spot[1], want[0] - spot[0])); c.translate(Math.sin(time * 5) * 5, 0); c.beginPath(); c.moveTo(20, 0); c.lineTo(-13, -17); c.lineTo(-5, 0); c.lineTo(-13, 17); c.closePath(); c.stroke(); c.fill(); c.restore(); }
@@ -188,6 +196,28 @@ export function render(s, m, minds, { plan = null, carry = null, grid = false, p
     c.lineWidth = 5; c.strokeStyle = '#fffdf8'; c.lineJoin = 'round'; c.strokeText(f.text, ...p); c.fillStyle = '#3a2f52'; c.fillText(f.text, ...p); c.globalAlpha = 1;
   }
 }
+const thin = new Map(), LEAVES = { spring: ['#ffc4d6', '#a3dd80', '#fff0f4'], summer: ['#74c063', '#8fd272'], autumn: ['#ee8c42', '#f6b64f', '#d9623a'], winter: ['#ffffff', '#e4eefb'] };
+let stepped = 0;
+/** Dust, or snow, kicked up as she trots along. */
+function footsteps(me, m) { if (m.walked < stepped) stepped = m.walked; if (m.walked - stepped < 0.42) return; stepped = m.walked; const k = key(Math.round(me[0]), Math.round(me[1])), f = V.floors[k]; if (season === 'winter' || f === 'path') Air.puff(me[0] + 0.5, me[1] + 0.5, season === 'winter'); }
+function twinkle(x, y, r) { if (r < 0.6) return; c.fillStyle = '#fffbe0'; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? r * 0.26 : r; c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); } c.closePath(); c.fill(); }
+/** Everything that gives light, as [x, y, radius, strength] on the screen. */
+function lamps(s, lit) {
+  const Z = cam.zoom, out = []; for (const it of allItems(s)) if (ITEMS[it.type].glow && !tilesOf(it).every(t => shut.has(key(...t)))) { const [x, y] = middle(tilesOf(it)); out.push([...toScreen(x + 0.5, y + 0.5, ITEMS[it.type].glow * 0.75), 400 * Z, 1]); }
+  for (const h of homes) if (Homes.liftOf(h) < 0.5) { for (const e in h.edges) if (h.edges[e] === 'window' && Homes.edgeOf(e, h.tiles)) { const [x, y, k] = e.split(','), p = [+x + (k === 'n' ? 0.5 : 0), +y + (k === 'w' ? 0.5 : 0)], [a, b] = sides(e), out2 = h.tiles.has(key(...a)) ? b : a, v = toView(...p), o = toView(out2[0] + 0.5, out2[1] + 0.5); if (o[0] + o[1] > v[0] + v[1]) out.push([...toScreen(...p, 0.8), 200 * Z, lit]); } if (h.door) out.push([...toScreen(...h.door.at, 0.9), 210 * Z, 0.8 * lit]); }
+  else out.push([...toScreen(...middle([...h.tiles].map(t => t.split(',').map(Number))).map(v => v + 0.5), 0.5), 620 * Z, 0.75]);      // a lit room, so she can always see to find her bed
+  return out;
+}
+/** A house that is shut under a finger, and in front of anything else there: the house, or null. */
+export function houseAt(s, px, py) {
+  const list = standing(s, null); for (let i = list.length - 1; i >= 0; i--) { const b = list[i]; if (b.house ? Homes.overHouse(b.house, b.part, px, py) : b.item && Spr.hit(b.pic, ...viewToScreen(b.x, b.y), cam.zoom, px, py)) return b.house ?? null; } return null;
+}
+/** The tiles of the house a tile is in, or null. */
+export const homeOf = (x, y) => { const h = homes.find(h => h.tiles.has(key(x, y))); return h ? [...h.tiles] : null; };
+export const isShut = (x, y) => shut.has(key(x, y));
+/** Where on the screen to point for something on a tile: the thing, or the door of the shut house it is in. */
+function doorFor(x, y) { if (!shut.has(key(x, y))) return null; const h = homes.find(h => h.tiles.has(key(x, y))); return h?.door ? toScreen(...h.door.at, 0.55) : null; }
+export const hop = (crop, x, y) => Air.hop(`${crop}/2`, x + 0.5, y + 0.5);
 const middleScreen = p => { const [x, y] = middle(footprint(p.type, p.x, p.y, p.turn)); return toScreen(x + 0.5, y + 0.5); };
 const itemAtScreen = it => middleScreen(it);
 
@@ -202,17 +232,17 @@ function drawPlanGround(plan) {
 function everyone(s, m, minds, time) {
   const out = [body(s, s.animal, m, time)];
   for (const f of s.folk) {
-    const n = minds[f.kind], b = body(s, f, n ?? { facing: 0, way: [] }, time + 1.7); b.who = f.kind; b.name = f.name;
+    const n = minds[f.kind], b = body(s, f, n ?? { facing: 0, way: [] }, time + 1.7); b.who = f.kind; b.name = f.name; b.tile = [f.x, f.y];
     if (n?.doing?.job.use?.pose !== 'sleep') b.thought = f.favour ? canGive(s, f) ? '💝' : GOODS[f.favour.want].icon : null;
     out.push(b);
   }
-  return [...out, { ...body(s, SHOPKEEPER, { facing: 0, way: [] }, time + 3.1), who: 'shop', name: SHOPKEEPER.name }];
+  return [...out, { ...body(s, SHOPKEEPER, { facing: 0, way: [] }, time + 3.1), who: 'shop', name: SHOPKEEPER.name, tile: [SHOPKEEPER.x, SHOPKEEPER.y] }].filter(b => !b.tile || !shut.has(key(...b.tile)));
 }
 const findSpot = k => toScreen(...k.split(',').map(v => +v + 0.5));
 function body(s, a, m, time) {
   const d = m.doing, use = d?.busy ? d.job.use : null, on = use?.on ? itemById(s, d.job.id) : null;
-  let [x, y] = m.at ?? [a.x, a.y], pose = 'idle', f = time % 4 > 3.85 ? 1 : 0, up = 0;
-  if (d && !d.busy && m.way.length) { pose = 'walk'; f = Math.floor(m.walked * 6.5) % 6; }
+  let [x, y] = m.at ?? [a.x, a.y], pose = 'idle', f = time % 4 > 3.85 ? 1 : time % 9 < 2.4 ? 2 + Math.floor(time * 7) % 2 : 0, up = 0;
+  if (d && !d.busy && m.way.length) { pose = 'walk'; f = Math.floor(m.walked * 8.7) % 8; }
   else if (use) { pose = use.pose; f = pose === 'idle' ? f : Math.floor(time * (pose === 'sleep' ? 0.8 : pose === 'sit' ? 0.4 : 2.6)) % 2; if (pose === 'cheer') up = Math.abs(Math.sin(time * 7)) * 0.14; }
   else if (d?.busy) { pose = 'work'; f = Math.floor(time * 7) % 4; }
   if (!d?.busy && pose === 'idle' && m.joyUntil > time) { pose = 'cheer'; f = Math.floor(time * 5) % 2; up = Math.abs(Math.sin(time * 8)) * 0.12; }
@@ -230,30 +260,18 @@ function bubble(x, y, text) {
   c.font = '18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText(text, x + 14, y + 1);
 }
 
-// ---------- time of day ----------
-const SKY = [[0, 122, 130, 200], [5, 128, 134, 204], [6.5, 255, 214, 200], [8.5, 255, 255, 255], [17, 255, 255, 255], [19, 255, 206, 168], [20.5, 156, 142, 204], [22, 122, 130, 200], [24, 122, 130, 200]];
-function daylight(s) {
-  const h = s.mins / 60 % 24, i = SKY.findIndex(k => k[0] > h), a = SKY[i - 1], b = SKY[i], t = (h - a[0]) / (b[0] - a[0]), rgb = [1, 2, 3].map(n => { const v = a[n] + (b[n] - a[n]) * t; return Math.round(v); });
-  if (rgb.every(v => v > 253)) return;
-  c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${rgb})`; c.fillRect(0, 0, cw, ch);
-  const dark = 1 - Math.min(...rgb) / 255; c.globalCompositeOperation = 'lighter';
-  for (const it of allItems(s)) if (ITEMS[it.type].glow) {
-    const [x, y] = middle(tilesOf(it)), p = toScreen(x + 0.5, y + 0.5, ITEMS[it.type].glow), r = 330 * cam.zoom; if (p[0] < -r || p[1] < -r || p[0] > cw + r || p[1] > ch + r) continue; const g = c.createRadialGradient(...p, 0, ...p, r);
-    g.addColorStop(0, `rgba(255,190,90,${0.62 * dark})`); g.addColorStop(0.35, `rgba(255,160,80,${0.26 * dark})`); g.addColorStop(1, 'rgba(255,150,70,0)'); c.fillStyle = g; c.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
-  }
-  c.globalCompositeOperation = 'source-over';
-}
-
 // ---------- what's under a finger ----------
 /** The front-most thing drawn at a point that `want` accepts: a box from gather(), or null. */
 export function pick(s, px, py, want) {
   const list = standing(s, null);
-  for (let i = list.length - 1; i >= 0; i--) { const b = list[i]; if (want(b) && Spr.hit(b.pic, ...viewToScreen(b.x, b.y), cam.zoom, px, py)) return b; }
+  for (let i = list.length - 1; i >= 0; i--) { const b = list[i]; if (!b.house && want(b) && Spr.hit(b.pic, ...viewToScreen(b.x, b.y), cam.zoom, px, py)) return b; }
   return null;
 }
-export function pickItem(s, px, py) {
-  const b = pick(s, px, py, b => b.item); if (b) return b.item;
-  const [x, y] = toMap(px, py).map(Math.floor); return s.items.find(it => ITEMS[it.type].flat && tilesOf(it).some(t => t[0] === x && t[1] === y)) ?? null;
+/** useful: only things that do something, so a tree in front never swallows a tap. */
+export function pickItem(s, px, py, useful = false) {
+  const b = pick(s, px, py, b => b.item && (!useful || ITEMS[b.item.type].uses || ITEMS[b.item.type].opens)); if (b) return b.item;
+  // Rugs, and the big pond, whose water is part of the painted ground, go by the tile that was touched.
+  const [x, y] = toMap(px, py).map(Math.floor); return allItems(s).find(it => (ITEMS[it.type].flat || it.type === 'bigpond') && tilesOf(it).some(t => t[0] === x && t[1] === y)) ?? null;
 }
 /** Is a point on the picture of a thing that's being placed? */
 export const onThing = (it, px, py) => Spr.hit(picOf(it.type, it.turn), ...middleScreen(it), cam.zoom, px, py);

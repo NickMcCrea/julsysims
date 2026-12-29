@@ -4,7 +4,7 @@ import { ITEMS, CROPS, WET_HOURS } from './catalog.js';
 import { tilesOf, middle, key, ripe, eatVeg, veg, carry, itemById } from './world.js';
 import { findPath, besides, canStep } from './path.js';
 import { V, STROLLS } from './village.js';
-import { newDay, dayOf, isNight, pickUp } from './life.js';
+import { newDay, dayOf, isNight, pickUp, raining } from './life.js';
 
 const SPEED = 3.8, STROLL = 1.7, ASLEEP = 120;      // tiles a second for her and for neighbours; how fast the night goes
 
@@ -39,7 +39,7 @@ export function finish(m) { m.doing = null; m.way = []; }
  */
 export function step(s, m, minds, dt, speed = 1) {
   const out = [], asleep = m.doing?.busy && m.doing.job.use?.pose === 'sleep', mins = dt * speed * (asleep ? ASLEEP : 1);
-  s.mins += mins; grow(s, mins / 60);
+  s.mins += mins; if (raining(s)) for (const b of Object.values(s.beds)) b.wet = WET_HOURS; grow(s, mins / 60);     // rain does the watering
   if (dayOf(s) > s.day) { newDay(s); out.push({ what: 'morning' }); }
   if (!m.doing && m.jobs.length) begin(s, s.animal, m, m.jobs.shift(), out);
   act(s, s.animal, m, dt * speed, mins, SPEED, out);
